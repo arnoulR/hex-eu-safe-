@@ -1,6 +1,6 @@
 # Releasing Hex
 
-> HexS removed `site/`, the source of `anoma.ly/hex`. The site, Deploy and
+> HexS removed `site/`, the source of `anoma.ly/hex`, and its `deploy.yml`. The site, Deploy and
 > Hosting passages below describe upstream Hex and don't apply to this fork.
 
 One run of the **Release** workflow (`.github/workflows/release.yml`)

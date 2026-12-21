@@ -724,8 +724,6 @@ pub fn listen(
         // while a shortcut is recorded or a programmatic dictation owns the
         // microphone.
         while let Some(at) = caps_lock.try_recv_press() {
-            // An Annotate capture recording never holds a press back: the
-            // capture keeps recording beside the dictation.
             if hotkey_capture_suspended || programmatic.is_some() {
                 continue;
             }
@@ -792,10 +790,6 @@ pub fn listen(
                 hotkeys.suspend(shortcut);
             }
         }
-        // The capture shortcut ignores keys while shortcuts are suspended, a
-        // programmatic dictation holds them, or Annotate is off, so their
-        // releases go unseen. A recording-only host never handles Annotate's
-        // shortcut.
         while let Ok(observed) = input_monitor.events.try_recv() {
             let _acknowledge = input_monitor.acknowledge_after(observed);
             let input_event = observed.event;
@@ -823,9 +817,6 @@ pub fn listen(
             // Escape closes the capsule's picker or open list (never an
             // Undo: that is a click). It never ends a dictation or a
             // recording capture: it may be meant for the app in front (#786).
-            // An Annotate capture never takes the dictation shortcut: it
-            // dictates as usual while the capture records, the capture's own
-            // narration hearing the same microphone timeline.
             for (shortcut, action) in hotkeys.process(input_event, capture_at) {
                 let (raw, print) = hotkeys.resolve_action(shortcut, action);
                 // Only a physical edge from the owner of a shortcut recording.

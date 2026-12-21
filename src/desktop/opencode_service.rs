@@ -107,7 +107,7 @@ pub(crate) fn find_cancellable(
 /// result. A WSL service that answers is used ahead of a Windows one; the
 /// Windows registration is the fallback when WSL answers nothing. When
 /// Windows already confirmed a service the WSL wait is capped, so a cold WSL
-/// can't hold a rewrite or Annotate's send for its whole deadline.
+/// can't hold a rewrite for its whole deadline.
 fn with_wsl(
     found: Result<Service, Missing>,
     budget: Option<Duration>,
@@ -126,7 +126,7 @@ fn with_wsl(
 
 /// The wait a WSL lookup gets: the caller's own budget when Windows found
 /// nothing, else what is left of it capped at [`wsl::WSL_LOOKUP_CAP`], so a
-/// cold WSL can't hold a rewrite or Annotate's send past the cap.
+/// cold WSL can't hold a rewrite past the cap.
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 fn wsl_budget(windows_found: bool, budget: Option<Duration>) -> Option<Duration> {
     if windows_found {

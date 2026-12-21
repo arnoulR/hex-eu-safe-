@@ -793,8 +793,6 @@ pub(super) fn desktop_commands(ui: &Ui, p: Paint) -> El {
             &["hex dictation toggle --raw"],
         ),
     ];
-    // Annotate's shortcut goes through the same portal, so it needs a command
-    // here too while the feature is on.
     // GNOME without a shortcuts portal (GNOME 46 and older, #781): Hex writes
     // the commands into GNOME's own custom shortcuts.
     if on_gnome() {
@@ -812,7 +810,7 @@ fn gnome_shortcuts_row(ui: &Ui, p: Paint) -> El {
         )
     } else {
         tr(
-            "Adds dictation, paste last and Annotate to GNOME Settings › Keyboard › Custom Shortcuts with your shortcuts. GNOME runs them on the key press, so dictation toggles.",
+            "Adds dictation and paste last to GNOME Settings › Keyboard › Custom Shortcuts with your shortcuts. GNOME runs them on the key press, so dictation toggles.",
         )
     };
     let action = row_button(

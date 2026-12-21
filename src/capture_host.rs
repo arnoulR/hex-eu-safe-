@@ -153,7 +153,7 @@ pub use replay::available as replay_available;
 pub use routing::send_image;
 pub use routing::{
     AutoSendBy, CaptureRoute, RouteAnswer, RouteDelivery, RouteDest, RuleMatch, SEND_HOLD,
-    jev_available, recent_sessions,
+    recent_sessions,
 };
 #[cfg(target_os = "macos")]
 pub use screen_access::*;

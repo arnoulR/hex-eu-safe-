@@ -95,6 +95,10 @@ mod shortcut_pause;
 mod suppression;
 mod transcription;
 mod translate;
+#[cfg(feature = "updater")]
+mod updater;
+#[cfg(not(feature = "updater"))]
+#[path = "updater_off.rs"]
 mod updater;
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 mod voice_remote;

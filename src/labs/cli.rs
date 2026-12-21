@@ -143,7 +143,7 @@ fn live_typing_note() -> Option<&'static str> {
 
 /// The feature `name` names, if this OS has it and `reaches` admits it.
 /// Features that left Labs: `hex labs` still knows their names.
-const GRADUATED: [(&str, &str); 42] = [
+const GRADUATED: [(&str, &str); 43] = [
     (
         "meetings",
         "meetings graduated: turn on Meetings in the Meetings pane, or hex settings set meetings.enabled true",
@@ -303,6 +303,10 @@ const GRADUATED: [(&str, &str); 42] = [
     (
         "paste-last-picker",
         "paste-last-picker graduated: on macOS, tap Paste Last for the newest dictation or annotation, or hold it to pick another",
+    ),
+    (
+        "meeting-radar",
+        "meeting-radar was removed: HexS sends no meeting transcript to a remote service",
     ),
     (
         "sidebar-search",

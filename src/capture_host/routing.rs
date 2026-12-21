@@ -23,7 +23,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use scrawl_capture::capture::RouteContext;
 use scrawl_capture::delivery;
 use scrawl_capture::model::{Destination, ScrawlBundle};
-use scrawl_capture::routing::{self, Shown, jev, look, policy, smart};
+use scrawl_capture::routing::{self, Shown, look, policy, smart};
 use scrawl_capture::{Router, RouterConfig, RouterDirs, RuleKind, Undone};
 
 use super::{SharedOutcomes, lock};
@@ -213,7 +213,6 @@ pub fn router() -> Router {
             }
         })
         .with_summary(scrawl_capture::sketch::summary_markdown)
-        .with_https(opencode::https_post)
         .with_png(scrawl_capture::contact_sheet::as_png);
     if cfg!(test) {
         router
@@ -242,15 +241,6 @@ fn opencode_disabled() -> bool {
     opencode_managed()
         || std::env::var_os("HEX_NO_OPENCODE").is_some()
         || std::env::var_os("SCRAWL_NO_OPENCODE").is_some()
-}
-
-/// Whether Jev has an active credential available (`$OPENCODE_API_KEY` or
-/// OpenCode's credential) within `budget`. Blocks; call it off the UI thread.
-pub fn jev_available(budget: Duration) -> bool {
-    if opencode_disabled() {
-        return false;
-    }
-    router().run(|| jev::available(budget))
 }
 
 /// Open OpenCode sessions, newest first, as Send to… lists them, read
@@ -286,7 +276,6 @@ pub(super) struct Look {
     /// When routing stops waiting for it.
     until: Instant,
     local: Arc<Mutex<look::Live>>,
-    model: jev::Hooks,
 }
 
 const LOOK_GRACE: Duration = Duration::from_secs(1);
@@ -358,7 +347,6 @@ fn look_with(context: RouteContext, router: Router, senses: look::Senses) -> Opt
         seen,
         until: deadline + LOOK_GRACE,
         local,
-        model: jev::Hooks::default(),
     })
 }
 
@@ -805,7 +793,6 @@ impl Worker {
             }
             PickAction::Redirect => self.redirect_to(dest, rule_spec, prev_saved),
             PickAction::SendFresh => {
-                self.correct(jev::Action::Redirect, "chip", Some(&dest));
                 self.send_current(dest, Some("chosen"), rule_spec, prev_saved);
             }
         }
@@ -818,7 +805,6 @@ impl Worker {
         prev_saved: Option<SavedRule>,
     ) {
         self.take_back();
-        self.correct(jev::Action::Redirect, "reroute", Some(&dest));
         self.send_current(dest, Some("chosen"), rule_spec, prev_saved);
     }
 
@@ -883,7 +869,6 @@ impl Worker {
                         cancel,
                     });
                 }
-                self.correct(jev::Action::Cancel, "dismiss", None);
                 true
             }
             UndoPlan::Handle { session, to, sent } => {
@@ -907,7 +892,6 @@ impl Worker {
                 if let Some(q) = router.dirs().retries.as_deref() {
                     delivery::annotations::forget(q, &bundle);
                 }
-                self.correct(jev::Action::Cancel, "dismiss", None);
                 true
             }
             UndoPlan::None => false,
@@ -1118,19 +1102,6 @@ impl Worker {
         Some((kind, key, session.to_owned()))
     }
 
-    fn correct(&self, action: jev::Action, detail: &str, to: Option<&Destination>) {
-        if let Some(current) = &self.current {
-            current.router.run(|| {
-                jev::correct_capture(
-                    &current.bundle,
-                    action,
-                    detail,
-                    to.map(|to| (to.session.as_str(), to.title.as_str())),
-                );
-            });
-        }
-    }
-
     fn resolve(&self, to: &str) -> Option<Destination> {
         if !self.acting_on_last() {
             return None;
@@ -1325,7 +1296,6 @@ fn answer_for(
     site: Option<String>,
     candidates: &[smart::Candidate],
     now_ms: u64,
-    jev_auto_send: bool,
 ) -> Answered {
     let scored = |scored: &smart::Scored| {
         let dest = smart::destination_of(scored, url);
@@ -1354,7 +1324,6 @@ fn answer_for(
         Some(smart::Basis::Clue(
             smart::Source::Rule | smart::Source::AppRule | smart::Source::TerminalRule,
         )) => Some(AutoSendBy::Rule),
-        Some(smart::Basis::Jev) if jev_auto_send => Some(AutoSendBy::Jev),
         _ if last_pick::sends(to) => Some(AutoSendBy::LastPick),
         _ => None,
     };
@@ -1557,10 +1526,6 @@ mod tests {
     }
 
     fn sent_by(basis: smart::Basis, why: &str) -> Answered {
-        sent_by_with_jev(basis, why, false)
-    }
-
-    fn sent_by_with_jev(basis: smart::Basis, why: &str, jev_auto_send: bool) -> Answered {
         answer_for(
             Decided::Judged(smart::Decision::Send {
                 to: scored_by("ses_a", "Alpha", basis, why),
@@ -1573,7 +1538,6 @@ mod tests {
                 candidate("ses_c", "Gamma", 0),
             ],
             0,
-            jev_auto_send,
         )
     }
 
@@ -1634,7 +1598,6 @@ mod tests {
                 None,
                 &[candidate("ses_seer", "SEER", 0)],
                 0,
-                false,
             )
         };
         for answered in [rule(""), rule("ses_seer")] {
@@ -1658,7 +1621,6 @@ mod tests {
             None,
             &[],
             0,
-            false,
         );
         let RouteAnswer::Guess { suggested, .. } = &answered.answer else {
             panic!("not a guess: {:?}", answered.answer);
@@ -1670,8 +1632,7 @@ mod tests {
     fn only_a_saved_rule_sends_on_its_own() {
         use smart::{Basis, Source};
         for (basis, why, shown) in [
-            (Basis::JevHome, "Jev couldn't tell, so HOME", ""),
-            (Basis::Jev, "Jev's pick", ""),
+            (Basis::Home, "HOME", ""),
             (
                 Basis::Clue(Source::Signed),
                 "page names a session",
@@ -1742,20 +1703,6 @@ mod tests {
             ));
             assert_eq!(answered.shown, Some(Shown::rule(why)));
         }
-        // With Auto-send with Jev on, Jev's confident pick auto-sends with
-        // Jev provenance; JevHome fallback and non-rule clues still suggest.
-        let jev_send = sent_by_with_jev(Basis::Jev, "Jev gave it 0.96", true);
-        assert!(jev_send.send.is_some());
-        assert!(matches!(
-            jev_send.answer,
-            RouteAnswer::Rule {
-                by: AutoSendBy::Jev,
-                ..
-            }
-        ));
-        let jev_home = sent_by_with_jev(Basis::JevHome, "Jev couldn't tell, so HOME", true);
-        assert!(jev_home.send.is_none());
-        assert!(matches!(jev_home.answer, RouteAnswer::Guess { .. }));
     }
 
     #[test]
@@ -1779,7 +1726,6 @@ mod tests {
             None,
             &candidates,
             63_000,
-            false,
         );
         assert_eq!(send.map(|dest| dest.session), Some("ses_a".into()));
         let RouteAnswer::Rule {
@@ -1816,7 +1762,6 @@ mod tests {
             Some("example.com".into()),
             &candidates,
             0,
-            false,
         );
         assert!(send.is_none());
         assert!(matches!(
@@ -1921,7 +1866,6 @@ mod tests {
             None,
             &[],
             0,
-            false,
         );
         assert!(send.is_none());
         assert_eq!(
@@ -2160,7 +2104,6 @@ mod tests {
                     seen,
                     local: std::sync::Arc::new(Mutex::new(live)),
                     until: Instant::now() + Duration::from_secs(5),
-                    model: jev::Hooks::default(),
                 },
                 found,
             )
@@ -2467,7 +2410,6 @@ mod tests {
                 for early in [false, true] {
                     for source in [smart::Source::Signed, smart::Source::Page] {
                         let router = router_with(|c| {
-                            c.jev_routing = false;
                             if saved {
                                 c.sites
                                     .insert("https://gallery.example".into(), "ses_ruled".into());
@@ -3275,12 +3217,11 @@ mod tests {
         }
 
         /// `Policy::Weigh` is the default, so `Labs › Suggest the last session` and
-        /// `Repeat the last send` reach `smart::decide` at all; Jev still needs opting in.
+        /// `Repeat the last send` reach `smart::decide` at all.
         #[test]
         fn weighed_routing_is_on_by_default() {
             let router = router_with(|_| {});
             assert!(router.config().smart_routing);
-            assert!(!router.config().jev_routing);
         }
 
         #[test]
@@ -3317,47 +3258,6 @@ mod tests {
             }
         }
 
-        /// The hosted Jev lookup runs only while `Auto-send with Jev` is on, so a
-        /// settings file left with `jevRouting` on and `autoSend` back at
-        /// `rules` never reaches Jev.
-        #[test]
-        fn only_an_on_auto_send_with_jev_asks_jev() {
-            static ASKED: AtomicU64 = AtomicU64::new(0);
-            fn ask(_: &[u8], _: Duration) -> anyhow::Result<Vec<u8>> {
-                ASKED.fetch_add(1, Ordering::Relaxed);
-                anyhow::bail!("test Jev")
-            }
-            for (auto_send, asks) in [
-                (policy::AutoSend::Rules, 0),
-                (policy::AutoSend::Confident, 1),
-            ] {
-                ASKED.store(0, Ordering::Relaxed);
-                let router = router_with(|c| {
-                    c.smart_routing = true;
-                    c.jev_routing = true;
-                    c.auto_send = auto_send;
-                });
-                let live = look::Live {
-                    candidates: vec![
-                        candidate("ses_board", "BOARD", 30),
-                        candidate("ses_home", "HOME", 20),
-                    ],
-                    ..look::Live::default()
-                };
-                let (mut look, found) = held_look(router, live.clone());
-                look.model.ask = ask;
-                let outcomes = SharedOutcomes::default();
-                let mut worker = worker(outcomes.clone());
-                let bundle = written("com.example.board");
-                lock(&outcomes).settle(bundle.clone(), CaptureEnd::Failed("test".into()));
-                worker.written(bundle.clone(), look);
-                found.send(Some(live)).unwrap();
-                settle(&mut worker);
-                assert_eq!(ASKED.load(Ordering::Relaxed), asks, "{auto_send:?}");
-                std::fs::remove_dir_all(bundle.parent().unwrap()).unwrap();
-            }
-        }
-
         #[test]
         fn a_look_past_its_deadline_is_routed_without() {
             let (_looking, seen) = mpsc::sync_channel(1);
@@ -3366,7 +3266,6 @@ mod tests {
                 seen,
                 until: Instant::now() + Duration::from_millis(50),
                 local: Default::default(),
-                model: jev::Hooks::default(),
             };
             let mut worker = worker(SharedOutcomes::default());
             let started = Instant::now();

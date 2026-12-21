@@ -22,7 +22,7 @@ pub use config::{
     DeliveryMode, RouterConfig, RouterDirs, parse_scrawl_config, parse_scrawl_config_with_warnings,
     router_config_from_scrawl,
 };
-pub use routing::jev::Action;
+pub use routing::corrections::Action;
 pub use routing::policy::{AutoSend, OfferRule, RuleKind};
 pub use routing::undo::{Report as UndoReport, Sent, Undone};
 
@@ -69,11 +69,6 @@ impl Router {
     /// this machine's registration directly.
     pub fn with_opencode(self, opencode: Arc<dyn env::OpenCode>) -> Self {
         self.with(|env| env.opencode = Some(opencode))
-    }
-
-    /// The host's outbound HTTPS client (`src/net` in Hex) for Jev gateway calls.
-    pub fn with_https(self, https: env::HttpsPost) -> Self {
-        self.with(|env| env.https = Some(https))
     }
 
     /// How an inlined WebP contact sheet becomes PNG, for models that refuse WebP images.

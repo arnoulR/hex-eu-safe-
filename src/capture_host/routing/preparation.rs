@@ -10,7 +10,6 @@ pub(super) struct Update {
     live: look::Live,
     judgement: smart::Judgement,
     evidence: smart::Evidence,
-    model: Option<jev::Record>,
 }
 
 pub(super) struct Pending {
@@ -36,7 +35,6 @@ impl Update {
             live,
             judgement,
             evidence: smart::Evidence::default(),
-            model: None,
         }
     }
 }
@@ -44,17 +42,6 @@ impl Update {
 impl Drop for Pending {
     fn drop(&mut self) {
         self.cancelled.store(true, Ordering::Relaxed);
-    }
-}
-
-/// Adds the session a capture opens by naming (`Source::Named`) to `clues`, even when a saved
-/// site, terminal or app rule matched: saying "to Deadbolt, …" overrides the rule, and
-/// `smart::decide` obeys a named address first.
-fn add_spoken_address(clues: &mut Vec<smart::Clue>, bundle: &ScrawlBundle, live: &look::Live) {
-    if let Some(named) = look::spoken_address(bundle, &live.candidates)
-        && !clues.contains(&named)
-    {
-        clues.push(named);
     }
 }
 
@@ -162,7 +149,6 @@ impl Worker {
             site,
             &live.candidates,
             now_ms(),
-            look.router.config().jev_auto_send(),
         );
         if answered.send.is_none() {
             answered.answer = match ruled.clues.first().map(|c| &c.pointer) {
@@ -233,7 +219,6 @@ impl Worker {
                     if rules.clues.is_empty() {
                         rules.clues = ruled.clues;
                     }
-                    add_spoken_address(&mut rules.clues, &loaded, &live);
                     let ruled = !rules.clues.is_empty();
                     let evidence = if ruled {
                         smart::Evidence {
@@ -270,54 +255,10 @@ impl Worker {
                         &mut judgement,
                         &evidence.candidates,
                     );
-                    let refine =
-                        !ruled && look.router.config().jev_auto_send() && !jev::settled(&judgement);
-                    let _ = updates.send(Update {
-                        live: live.clone(),
-                        judgement: judgement.clone(),
-                        evidence: evidence.clone(),
-                        model: None,
-                    });
-                    if let Some(wake) = &wake {
-                        let _ = wake.try_send(Job::Wake);
-                    }
-                    if !refine || cancel.load(Ordering::Relaxed) {
-                        return;
-                    }
-                    let started = Instant::now();
-                    let hooks = jev::Hooks {
-                        deadline: Some(started + Duration::from_secs(3)),
-                        ..look.model
-                    };
-                    let (judgement, mut record) = jev::judge(
-                        &evidence,
-                        judgement,
-                        &jev::capture_state(&loaded, live.url.as_deref()),
-                        &jev::capture_asking(&loaded, &live.candidates),
-                        None,
-                        &hooks,
-                        &jev::Thresholds::configured(),
-                    );
-                    tracing::info!(
-                        elapsed_ms = started.elapsed().as_millis() as u64,
-                        model_ms = record.ms,
-                        "capture model routing finished"
-                    );
-                    if cancel.load(Ordering::Relaxed) {
-                        return;
-                    }
-                    let mut judgement = policy::suggest(
-                        policy::AutoSend::configured(),
-                        judgement,
-                        &mut record,
-                        &live.candidates,
-                    );
-                    super::session_name::hydrate_judgement_titles(&mut judgement, &live.candidates);
                     let _ = updates.send(Update {
                         live,
                         judgement,
                         evidence,
-                        model: Some(record),
                     });
                     if let Some(wake) = &wake {
                         let _ = wake.try_send(Job::Wake);
@@ -386,7 +327,6 @@ impl Worker {
                 site,
                 &update.live.candidates,
                 now_ms(),
-                current.router.config().jev_auto_send(),
             );
             let live_scope = rule_match::rule_match_with_dev_build(
                 update.live.url.as_deref(),
@@ -435,12 +375,9 @@ impl Worker {
                 };
                 current.answer = keep_rows(&current.answer, next);
             }
-            if let Err(error) = routing::write_record(
-                &current.bundle,
-                &update.evidence,
-                &update.judgement,
-                update.model.as_ref(),
-            ) {
+            if let Err(error) =
+                routing::write_record(&current.bundle, &update.evidence, &update.judgement)
+            {
                 tracing::warn!(%error, "could not record capture routing");
             }
             if let Some(shown) = answered.shown {
@@ -560,17 +497,6 @@ fn keep_rows(shown: &RouteAnswer, next: RouteAnswer) -> RouteAnswer {
 mod tests {
     use super::*;
 
-    fn candidate(id: &str, title: &str, directory: &str) -> smart::Candidate {
-        smart::Candidate {
-            id: id.into(),
-            title: title.into(),
-            directory: Some(directory.into()),
-            repo: None,
-            updated_ms: 0,
-            viewed_ms: None,
-        }
-    }
-
     fn bundle(text: &str) -> ScrawlBundle {
         serde_json::from_value(serde_json::json!({
             "version": 1, "id": "t", "createdAtMs": 0, "durationMs": 1_000,
@@ -580,67 +506,6 @@ mod tests {
             "strokes": [], "marks": [], "events": [], "keyframes": [], "contactSheet": ""
         }))
         .unwrap()
-    }
-
-    fn app_rule() -> smart::Clue {
-        smart::Clue::new(
-            smart::Source::AppRule,
-            smart::Pointer::Session {
-                id: "ses_card".into(),
-                directory: None,
-            },
-            "routing.apps sends com.example.card to ses_card",
-        )
-    }
-
-    #[test]
-    fn speaking_a_destination_overrides_a_saved_app_rule() {
-        let config = RouterConfig {
-            smart_routing: true,
-            jev_routing: true,
-            ..RouterConfig::default()
-        };
-        let _env = scrawl_capture::env::enter(std::sync::Arc::new(scrawl_capture::env::Env {
-            config,
-            ..Default::default()
-        }));
-        let live = look::Live {
-            candidates: vec![
-                candidate("ses_deadbolt", "Deadbolt", "/p/deadbolt"),
-                candidate("ses_card", "Card", "/p/card"),
-            ],
-            ..look::Live::default()
-        };
-        let loaded = bundle("to Deadbolt, make this number bigger");
-        let mut clues = vec![app_rule()];
-        add_spoken_address(&mut clues, &loaded, &live);
-        assert_eq!(
-            clues
-                .iter()
-                .filter(|c| c.source == smart::Source::Named)
-                .count(),
-            1,
-            "the spoken destination joins the saved rule's clue"
-        );
-        let evidence = smart::Evidence {
-            clues,
-            candidates: live.candidates.clone(),
-            now_ms: 0,
-            ..smart::Evidence::default()
-        };
-        match smart::decide(&evidence, smart::Policy::Weigh).decision {
-            smart::Decision::Send { to, .. } => {
-                assert_eq!(
-                    to.candidate.id, "ses_deadbolt",
-                    "the named session, not the rule's"
-                )
-            }
-            other => panic!("a send to the named session: {other:?}"),
-        }
-        // A capture that doesn't open by naming anything keeps the rule alone.
-        let mut clues = vec![app_rule()];
-        add_spoken_address(&mut clues, &bundle("make this number bigger"), &live);
-        assert_eq!(clues.len(), 1);
     }
 
     #[test]

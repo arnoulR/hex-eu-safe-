@@ -110,7 +110,7 @@ pub const LOOK_DEADLINE: Duration = Duration::from_secs(15);
 
 /// Looks at the browser tab or terminal in front (`front`) or captured (`target`), and reads
 /// the open sessions. Runs while the bundle is built. `pid` is the captured app's process, whose
-/// executable may be a dev build (Jev routing). Takes at most about [`LOOK_DEADLINE`].
+/// executable may be a dev build . Takes at most about [`LOOK_DEADLINE`].
 pub fn look_live(
     front: Option<&str>,
     target: Option<&str>,
@@ -149,7 +149,7 @@ pub fn look_live_observed(
     let mut clues = Vec::new();
     let mut pane = None;
     let mut terminal = None;
-    // The checkout an unbundled dev build runs from: a rule key and clue even with Jev off.
+    // The checkout an unbundled dev build runs from: a rule key and clue.
     let dev_build = pid
         .and_then(senses.executable)
         .as_deref()
@@ -627,20 +627,6 @@ pub fn named_clue(
     ))
 }
 
-/// A named-address clue for a capture's speech, with Jev routing on. A saved rule doesn't settle
-/// a capture that opens by naming a session ("send this to Deadbolt"): `smart::decide` obeys
-/// [`Source::Named`] ahead of every rule.
-pub fn spoken_address(bundle: &ScrawlBundle, candidates: &[Candidate]) -> Option<Clue> {
-    if !super::jev::enabled() {
-        return None;
-    }
-    named_clue(
-        &bundle.transcript.text,
-        candidates,
-        &crate::env::get().config.alias_list(),
-    )
-}
-
 /// The rest of the evidence, from the finished bundle: its title, what was said, the session
 /// OpenCode Desktop showed, the checkout the captured app is built from, and the destination the
 /// recording carries.
@@ -657,7 +643,6 @@ pub fn evidence_for(bundle: &ScrawlBundle, dir: &Path, live: Live) -> Evidence {
             clues.push(clue);
         }
     }
-    clues.extend(spoken_address(bundle, &live.candidates));
     Evidence {
         address: crate::opencode::recorded_destination(dir).map(Address::Recorded),
         clues,
@@ -679,7 +664,7 @@ pub fn evidence_for_url(url: &str, senses: &Senses) -> (Evidence, Option<String>
         address: None,
         clues,
         candidates,
-        now_ms: super::jev::now_ms(),
+        now_ms: super::corrections::now_ms(),
         url: Some(url.to_owned()),
         terminal: None,
         sessions_error: error.clone(),
@@ -714,7 +699,6 @@ pub fn replay(saved: Evidence, bundle: &ScrawlBundle, apps: &[(String, PathBuf)]
         })
         .collect();
     clues.extend(bundle_clues(bundle, &saved.candidates, apps));
-    clues.extend(spoken_address(bundle, &saved.candidates));
     Evidence { clues, ..saved }
 }
 

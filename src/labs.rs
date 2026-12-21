@@ -219,10 +219,6 @@ static MEETING_AUDIO_SOURCE_CHOICE: LazyLock<RwLock<crate::meeting::audio_source
 /// while `None`.
 static BACKUP_MICROPHONE_DEVICE: RwLock<Option<String>> = RwLock::new(None);
 
-/// Normalized watched names or topics for Labs › Meeting radar.
-static MEETING_RADAR_TERMS: LazyLock<RwLock<Vec<String>>> =
-    LazyLock::new(|| RwLock::new(Vec::new()));
-
 pub(super) fn ensure_loaded() {
     if LOADED.load(Ordering::Acquire) {
         return;
@@ -333,13 +329,6 @@ fn store_meeting_audio_source_choice(choice: crate::meeting::audio_source::Sourc
         .unwrap_or_else(|error| error.into_inner()) = choice;
 }
 
-/// Records normalized watch terms for Labs › Meeting radar.
-fn store_meeting_radar_terms(terms: &[String]) {
-    *MEETING_RADAR_TERMS
-        .write()
-        .unwrap_or_else(|error| error.into_inner()) = crate::meeting::radar::normalize_terms(terms);
-}
-
 fn store_all(settings: &LabsSettings) {
     let policy = crate::policy::Policy::current();
     let reaches = |feature: Feature| {
@@ -371,7 +360,6 @@ fn store_all(settings: &LabsSettings) {
     store_clipboard_phrase_text(&settings.clipboard_phrase_text);
     store_dictation_style_choice(settings.dictation_style_choice);
     store_meeting_audio_source_choice(settings.meeting_audio_source_choice.clone());
-    store_meeting_radar_terms(&settings.meeting_radar_terms);
     *BACKUP_MICROPHONE_DEVICE
         .write()
         .unwrap_or_else(|error| error.into_inner()) = settings.backup_microphone_device.clone();
@@ -405,8 +393,6 @@ pub(crate) fn apply(settings: &LabsSettings) {
     // Labs › Pause from menu bar: turning it off resumes at once, without
     // waiting for the menu to refresh; the menu row hides itself there.
     crate::shortcut_pause::reconcile(pause_menu());
-    // Labs › Meeting radar: turning it off immediately restores call audio.
-    crate::meeting::radar::reconcile_lab(meeting_radar());
     #[cfg(target_os = "macos")]
     {
         crate::dictation::audio::notify_policy_changed();
@@ -501,9 +487,13 @@ mod tests {
             "meeting-indicator-display",
             "calendar-select-all",
             "paste-last-picker",
+            "meeting-radar",
         ] {
             let error = resolve(name, |_| true).unwrap_err().to_string();
-            assert!(error.contains("graduated"), "{name}: {error}");
+            assert!(
+                error.contains("graduated") || error.contains("removed"),
+                "{name}: {error}"
+            );
             assert_eq!(Feature::from_name(name), None);
         }
     }
@@ -828,23 +818,6 @@ mod tests {
         assert!(!feature.on(&AppSettings::default()));
         assert_eq!(feature.on_this_os(), cfg!(target_os = "macos"));
         assert_eq!(Feature::from_name("liquid-glass-hud"), Some(feature));
-    }
-
-    #[test]
-    fn the_meeting_radar_lab_is_a_dev_macos_meetings_lab_off_by_default() {
-        let feature = Feature::MeetingRadar;
-        assert_eq!(feature.name(), "meeting-radar");
-        assert_eq!(feature.settings_key(), "labs.meeting_radar");
-        assert_eq!(feature.extra_settings_keys(), &["labs.meeting_radar_terms"]);
-        assert_eq!(feature.title(), "Meeting radar");
-        assert_eq!(feature.group(), Group::Meetings);
-        assert_eq!(feature.audience(), Audience::Dev);
-        assert_eq!(feature.oses(), &[Os::Macos]);
-        assert_eq!(feature.added(), 20261201);
-        assert!(!feature.on(&AppSettings::default()));
-        assert_eq!(feature.on_this_os(), cfg!(target_os = "macos"));
-        assert!(resolve(feature.name(), |f| f.audience().reaches(false)).is_err());
-        assert_eq!(Feature::from_name("meeting-radar"), Some(feature));
     }
 
     #[test]

@@ -62,13 +62,6 @@ pub struct RouterConfig {
     /// switches did nothing. Hex still never auto-sends a weighed clue (its auto-send clamp),
     /// so this only improves what the capsule suggests.
     pub smart_routing: bool,
-    /// The `jevRouting` experiment: ask Jev (with `smart_routing`).
-    pub jev_routing: bool,
-    /// Jev's thresholds and options (`jevRouting` when it's an object).
-    pub jev: Option<Value>,
-    /// The OpenCode key Jev is called with; absent uses `$OPENCODE_API_KEY` or OpenCode's own
-    /// credential (`jevApiKey`).
-    pub jev_api_key: Option<String>,
     /// The SSH host whose OpenCode server holds the sessions, when it isn't this computer
     /// (`agentHost` / `capture.routing.agent_host`).
     #[serde(alias = "agent_host")]
@@ -95,9 +88,6 @@ impl Default for RouterConfig {
             refused_rules: Vec::new(),
             delivery: DeliveryMode::default(),
             smart_routing: true,
-            jev_routing: false,
-            jev: None,
-            jev_api_key: None,
             agent_host: None,
             agent_opencode: None,
             send_captures: true,
@@ -177,17 +167,6 @@ impl RouterConfig {
         {
             self.agent_opencode = Some(opencode);
         }
-    }
-
-    /// Whether Jev is asked: both experiments on.
-    pub fn jev_enabled(&self) -> bool {
-        self.smart_routing && self.jev_routing
-    }
-
-    /// Whether `Auto-send with Jev` is on: Jev enabled, and its confident picks may send on
-    /// their own. The hosted lookup runs only while it is on.
-    pub fn jev_auto_send(&self) -> bool {
-        self.auto_send == AutoSend::Confident && self.jev_enabled()
     }
 
     /// `rule add`: this config with `key` → `target` in `sites`, `apps` or `terminals` (a folder, `~` kept, or
@@ -339,10 +318,6 @@ fn router_config_from_value(
         .get(crate::routing::SMART_ROUTING)
         .copied()
         .unwrap_or(true);
-    config.jev_routing = experiments
-        .get(crate::routing::jev::JEV_ROUTING)
-        .copied()
-        .unwrap_or(false);
     match root.get("delivery") {
         None | Some(Value::Null) => {}
         Some(Value::String(s)) if s == "steer" => {}
@@ -351,10 +326,6 @@ fn router_config_from_value(
             "config.json: delivery {other} isn't \"steer\" or \"queue\"; steering"
         )),
     }
-    if let Some(value) = root.get("jevRouting").filter(|v| !v.is_null()) {
-        config.jev = Some(value.clone());
-    }
-    config.jev_api_key = text(root, "jevApiKey", warnings);
     config.agent_host = text(root, "agentHost", warnings);
     config.agent_opencode = text(root, "agentOpencode", warnings);
     match root.get("autoSend") {
@@ -563,7 +534,7 @@ mod tests {
         );
         assert_eq!(config.delivery, DeliveryMode::Steer);
         assert_eq!(config.agent_host.as_deref(), Some("studio"));
-        assert!(config.smart_routing && !config.jev_routing);
+        assert!(config.smart_routing);
         assert_eq!(warnings.len(), 4, "{warnings:#?}");
         let config = parse_scrawl_config(r#"{"routing": 3, "autoSend": false}"#);
         assert!(!config.send_captures);
@@ -572,27 +543,28 @@ mod tests {
     }
 
     #[test]
-    fn weighing_is_on_by_default_but_jev_is_not() {
+    fn weighing_is_on_by_default() {
         let config = RouterConfig::default();
         assert!(config.smart_routing, "weighed clues, not the port ladder");
-        assert!(!config.jev_routing, "Jev still needs opting in");
-        assert!(!config.jev_enabled());
         // A saved Scrawl config without `experiments` keeps weighing on too.
         let imported = parse_scrawl_config("{}");
-        assert!(imported.smart_routing && !imported.jev_routing);
+        assert!(imported.smart_routing);
     }
 
+    /// HexS removed Jev routing: an old config's `jevRouting`, `jevApiKey` and experiment load
+    /// without error and change nothing.
     #[test]
-    fn jev_auto_send_needs_confident_and_both_experiments() {
-        let mut config = RouterConfig::default();
-        assert!(!config.jev_auto_send());
-        config.smart_routing = true;
-        config.jev_routing = true;
-        assert!(!config.jev_auto_send(), "Rules never auto-sends with Jev");
-        config.auto_send = AutoSend::Confident;
-        assert!(config.jev_auto_send());
-        config.jev_routing = false;
-        assert!(!config.jev_auto_send());
+    fn old_jev_settings_are_ignored() {
+        let config = parse_scrawl_config(
+            r#"{"jevRouting": {"sendAt": 0.9}, "jevApiKey": "not-a-real-key",
+                "experiments": {"smartRouting": true, "jevRouting": true}}"#,
+        );
+        assert_eq!(config, RouterConfig::default());
+        let text = serde_json::to_string(&config).unwrap();
+        assert!(!text.contains("jev"), "{text}");
+        let saved: RouterConfig =
+            serde_json::from_str(r#"{"jevRouting": true, "jev": {}, "jevApiKey": "x"}"#).unwrap();
+        assert_eq!(saved, RouterConfig::default());
     }
 
     #[test]
@@ -744,7 +716,6 @@ mod tests {
         let config = RouterConfig {
             auto_send: AutoSend::Confident,
             delivery: DeliveryMode::Queue,
-            jev_routing: true,
             ..RouterConfig::default()
         };
         let text = serde_json::to_string(&config).unwrap();

@@ -215,7 +215,7 @@ impl Flow {
                             ));
                         }
                     }
-                    // Jev or the last pick chose it, not a rule: it can
+                    // The last pick chose it, not a rule: it can
                     // still become one, as a manual pick can.
                     Phase::Routed(routed) => {
                         if routed.always.is_some() {
@@ -223,7 +223,7 @@ impl Flow {
                             closed = true;
                         } else if let Route::Rule {
                             to,
-                            by: AutoSendBy::Jev | AutoSendBy::LastPick,
+                            by: AutoSendBy::LastPick,
                             ..
                         } = &routed.route
                             && let Some(rule_match) = self.rule_match.clone()

@@ -154,12 +154,21 @@ fn the_pane_title_is_its_heading() {
     assert_eq!(name(&title), "History");
 }
 
+/// HexS builds without the `updater` feature draw no update check.
+#[cfg(feature = "updater")]
 #[test]
 fn the_footer_refresh_button_is_named() {
     let rt = runtime("mac-settings");
     let check = node(&rt, "update-check");
     assert_eq!(check["role"], "button");
     assert_eq!(name(&check), "Check for updates");
+}
+
+#[cfg(not(feature = "updater"))]
+#[test]
+fn the_footer_has_no_update_check_without_the_updater() {
+    let rt = runtime("mac-settings");
+    assert!(rt.find("update-check").is_none());
 }
 
 #[test]

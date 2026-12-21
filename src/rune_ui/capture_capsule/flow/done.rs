@@ -508,28 +508,21 @@ pub(super) fn routed_done(routed: &Routed, rule_match: Option<&RuleMatch>, now: 
             let open = routed.always.is_some();
             Done {
                 strong_text: true,
-                // Never the model's name in the capsule: a confident pick
-                // reads "Smart", a rule "Rule". Saved from the configurator,
-                // it says that instead.
+                // A rule reads "Rule", the last pick "Same as last". Saved
+                // from the configurator, it says that instead.
                 why: if routed.rule_saved {
                     Some(tr("Rule saved").into())
                 } else {
-                    (!routed.delivered).then(|| {
-                        match by {
-                            AutoSendBy::Rule | AutoSendBy::LastPick => tr(by.label()),
-                            AutoSendBy::Jev => tr("Smart"),
-                        }
-                        .into()
-                    })
+                    (!routed.delivered).then(|| tr(by.label()).into())
                 },
-                // Jev or the last pick chose it, not a rule: `Always…` turns
+                // The last pick chose it, not a rule: `Always…` turns
                 // the pick into one, as it does after a manual send. With no
                 // scope to match (a bare `localhost`, an unbundled build)
                 // there is no rule to save, so it never shows.
                 always_button: (rule_match.is_some()
                     && !routed.rule_saved
-                    && matches!(by, AutoSendBy::Jev | AutoSendBy::LastPick))
-                .then_some(open),
+                    && *by == AutoSendBy::LastPick)
+                    .then_some(open),
                 always_popover: routed.always.clone(),
                 // Undo stays up while the router is posting (a click still
                 // stops the send), and for a full undo_s() once it went.

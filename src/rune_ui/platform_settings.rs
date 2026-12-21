@@ -621,10 +621,6 @@ pub(super) fn meetings_settings(ui: &Ui, p: Paint, layer: &mut Vec<El>) -> Vec<E
                 Some(tr("Start or stop recording a meeting")),
             ));
         }
-        // Labs › Meeting radar: watched names or topics for remote turns.
-        if Feature::MeetingRadar.on(&ui.settings) {
-            recording.push(super::meetings::radar_terms::row(ui, p).into());
-        }
         after.extend(summaries_rows(ui, p, layer));
         // HexS: the notice that announces a recording in an invitation.
         recording.push(invitation_notice_row(p).into());

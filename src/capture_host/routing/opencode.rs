@@ -1,27 +1,23 @@
-//! Host-side OpenCode service transport and outbound HTTPS hook for Annotate's
-//! router across macOS, Linux, and Windows.
+//! Host-side OpenCode service transport for Annotate's router across macOS,
+//! Linux, and Windows.
 //!
 //! Routes all local OpenCode traffic through [`crate::desktop::opencode_service`]
 //! (`service.json` + `service-<channel>.json` discovery, owner-only `0600` check,
 //! loopback validation, `/api/info` PID confirmation, chunked HTTP decoding, and
-//! WSL preference on Windows when `Labs › OpenCode in WSL` is on) and all Jev
-//! gateway HTTPS POSTs through [`crate::net`].
+//! WSL preference on Windows when `Labs › OpenCode in WSL` is on). The router
+//! makes no outbound HTTPS request of its own.
 
-use std::io::Read as _;
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
 
-use scrawl_capture::env::{HttpsReply, OpenCode, Reply};
+use scrawl_capture::env::{OpenCode, Reply};
 
 use crate::desktop::opencode_service;
 
 /// How long naming a capture folder may spend finding the WSL service on Windows.
 #[cfg(target_os = "windows")]
 const DIRECTORY_DEADLINE: Duration = Duration::from_secs(3);
-
-/// Maximum Jev gateway response body read into memory.
-const MAX_HTTPS_RESPONSE_BYTES: u64 = 512 * 1024;
 
 /// Local OpenCode transport backed by [`crate::desktop::opencode_service`] on
 /// every desktop OS.
@@ -78,48 +74,6 @@ impl OpenCode for Local {
             None
         }
     }
-}
-
-/// Outbound HTTPS POST for Jev gateway requests through Hex's [`crate::net`]
-/// client (platform TLS verifier + OS proxy configuration).
-pub(super) fn https_post(
-    url: &str,
-    bearer_key: &str,
-    user_agent: &str,
-    body: &[u8],
-    timeout: Duration,
-) -> anyhow::Result<HttpsReply> {
-    let agent = crate::net::agent(url, |config| {
-        config
-            .timeout_global(Some(timeout))
-            .timeout_connect(Some(timeout.min(Duration::from_secs(10))))
-            .http_status_as_error(false)
-    });
-    let mut response = agent
-        .post(url)
-        .header("Authorization", &format!("Bearer {bearer_key}"))
-        .header("Content-Type", "application/json")
-        .header("User-Agent", user_agent)
-        .send(body)
-        .map_err(|error| anyhow::anyhow!("{}", crate::net::unreachable(url, &error)))?;
-    let status = response.status().as_u16();
-    let retry_after = response
-        .headers()
-        .get("retry-after")
-        .and_then(|value| value.to_str().ok())
-        .and_then(|raw| raw.trim().parse::<u64>().ok())
-        .map(Duration::from_secs);
-    let mut text = String::new();
-    response
-        .body_mut()
-        .as_reader()
-        .take(MAX_HTTPS_RESPONSE_BYTES)
-        .read_to_string(&mut text)?;
-    Ok(HttpsReply {
-        status,
-        retry_after,
-        body: text,
-    })
 }
 
 /// A failed `opencode_service` lookup or request, in the words the capture

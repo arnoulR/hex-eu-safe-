@@ -886,16 +886,6 @@ pub(super) const KEYS: &[Key] = &[
         "Labs: while a meeting records, Pause in the recording capsule leaves both the microphone and the call's audio out of the recording until Resume, and the recording carries on as the same meeting (macOS)",
     ),
     key(
-        "labs.meeting_radar",
-        Kind::Bool,
-        "Labs: mute call playback to your ears while Hex keeps recording and transcribing, and alert on watched names or topics in remote speech (macOS, developer builds)",
-    ),
-    key(
-        "labs.meeting_radar_terms",
-        Kind::Json,
-        "Labs: watched names or topics for Meeting radar, as a JSON list of strings or comma-separated text (macOS, developer builds)",
-    ),
-    key(
         "labs.meet_app_speaker_names",
         Kind::Bool,
         "Labs: with meetings.speaker_names on, while a meeting records a call in the installed Google Meet app, Hex reads who the app's window shows speaking, through UI Automation, and names remote speakers in the transcript; browser tabs are never read (Windows)",

@@ -200,9 +200,9 @@ fn stills() -> Vec<(&'static str, Pres)> {
             ))]),
         ),
         ("rule-sent", after(&routed(rule()))),
-        // A Jev auto-send from an app that can carry a rule: `Always…`
+        // A last-pick auto-send from an app that can carry a rule: `Always…`
         // turns the pick into one, as a manual send's does.
-        ("rule-jev", {
+        ("rule-last-pick", {
             let to = Dest::new("ACME", "suggested");
             let mut beats = vec![In(Input::RuleMatch(Some(
                 crate::capture_host::RuleMatch::App {
@@ -215,7 +215,7 @@ fn stills() -> Vec<(&'static str, Pres)> {
                 suggested: vec![to],
                 recent: vec![Dest::new("HOME", "yesterday")],
                 site: None,
-                by: crate::capture_host::AutoSendBy::Jev,
+                by: crate::capture_host::AutoSendBy::LastPick,
             }));
             after(&beats)
         }),
@@ -483,9 +483,12 @@ fn every_state_draws_its_pieces() {
         ("processing", &["processing"]),
         ("saved", &["done", "paste", "close"]),
         ("failed", &["done", "close"]),
-        // A rule or Jev auto-send shows its muted provenance beside Sending to ….
+        // A rule or last-pick auto-send shows its muted provenance beside Sending to ….
         ("rule-sent", &["done", "why", "undo", "close"]),
-        ("rule-jev", &["done", "why", "always", "undo", "close"]),
+        (
+            "rule-last-pick",
+            &["done", "why", "always", "undo", "close"],
+        ),
         ("rule-final", &["done", "inspect", "close"]),
         ("guess", &["done", "split", "send", "more", "close"]),
         ("guess-five", &["done", "split", "send", "more", "close"]),
@@ -1185,7 +1188,7 @@ const GOLDENS: &[&str] = &[
     "saved",
     "copy-failed",
     "rule-sent",
-    "rule-jev",
+    "rule-last-pick",
     "rule-resolving",
     "rule-final",
     "guess",

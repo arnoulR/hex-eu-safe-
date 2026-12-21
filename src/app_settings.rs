@@ -232,6 +232,7 @@ pub enum UpdateChannel {
 impl UpdateChannel {
     pub const ALL: [Self; 2] = [Self::Stable, Self::Dev];
 
+    #[cfg_attr(not(feature = "updater"), allow(dead_code))]
     pub const fn name(self) -> &'static str {
         match self {
             Self::Stable => "stable",
@@ -786,9 +787,8 @@ impl AppSettings {
     }
 
     /// Reads the router's settings from Scrawl's `config.json` (`engine`):
-    /// its rules, `autoSend`, and the `smartRouting` and `jevRouting`
-    /// experiments, leniently as Scrawl reads them, leaving out the Jev key.
-    /// A missing or unreadable file keeps the defaults.
+    /// its rules, `autoSend`, and the `smartRouting` experiment, leniently as
+    /// Scrawl reads them, ignoring Jev settings; a missing or unreadable file keeps the defaults.
     #[cfg(hex_capture)]
     fn import_scrawl_routing(&mut self, engine: Option<&[u8]>) {
         let Some(serde_json::Value::Object(root)) =
@@ -807,7 +807,7 @@ impl AppSettings {
             imported.agent_opencode = own_opencode;
         }
         self.capture.routing = imported.into();
-        // A warning quotes the value it dropped, which may be the Jev key.
+        // A warning quotes the value it dropped.
         if !warnings.is_empty() {
             tracing::info!(
                 count = warnings.len(),
@@ -834,6 +834,7 @@ impl AppSettings {
 
     /// The saved `updates.channel`, read without loading, normalizing, or
     /// writing anything else, so the updater thread never races a save.
+    #[cfg_attr(not(feature = "updater"), allow(dead_code))]
     pub fn saved_update_channel() -> Option<UpdateChannel> {
         #[derive(Deserialize)]
         struct File {
@@ -3871,7 +3872,7 @@ mod tests {
 
     #[cfg(hex_capture)]
     #[test]
-    fn scrawls_routing_imports_without_its_jev_key() {
+    fn scrawls_routing_imports_and_ignores_its_jev_settings() {
         let engine = br#"{
             "autoSend": false,
             "jevApiKey": "not-a-real-key",
@@ -3885,7 +3886,7 @@ mod tests {
         settings.import_scrawl_routing(Some(engine));
         let config = settings.capture.routing.config();
         assert!(!config.send_captures);
-        assert!(config.smart_routing && config.jev_routing);
+        assert!(config.smart_routing);
         assert_eq!(config.undo_window_sec, Some(120));
         assert_eq!(
             config
@@ -3894,18 +3895,21 @@ mod tests {
                 .map(String::as_str),
             Some("~/code/site")
         );
-        assert_eq!(config.jev_api_key, None);
-
         let saved = serde_json::to_string(&settings).unwrap();
         assert!(!saved.contains("not-a-real-key"));
+        assert!(!saved.contains("jev"), "{saved}");
         let read: AppSettings = serde_json::from_str(&saved).unwrap();
         assert_eq!(read.capture.routing, settings.capture.routing);
 
-        // A key typed into settings.json is dropped on read.
-        let typed = saved.replace("\"jevApiKey\":null", "\"jevApiKey\":\"x\"");
+        // Jev settings typed into settings.json load and are dropped.
+        let typed = saved.replacen(
+            "\"smartRouting\":true",
+            "\"smartRouting\":true,\"jevRouting\":true,\"jevApiKey\":\"x\"",
+            1,
+        );
         assert_ne!(typed, saved);
         let read: AppSettings = serde_json::from_str(&typed).unwrap();
-        assert_eq!(read.capture.routing.config().jev_api_key, None);
+        assert_eq!(read.capture.routing, settings.capture.routing);
 
         // Nothing to read keeps the defaults.
         let mut settings = AppSettings::default();

@@ -28,6 +28,9 @@ cc = "1"
 embed-resource = "3"
 
 [features]
+# Upstream's in-app updater, which polls anoma.ly/release. HexS builds leave
+# it off: no update checks, downloads, or release notes.
+updater = []
 live-knobs = ["dep:rune-knobs"]
 onnx-benchmark = ["dep:transcribe-rs"]
 

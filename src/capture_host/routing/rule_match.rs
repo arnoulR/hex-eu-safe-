@@ -15,8 +15,6 @@ pub enum AutoSendBy {
     /// A saved site, terminal, or app rule matched.
     #[default]
     Rule,
-    /// Jev was confident enough to auto-send.
-    Jev,
     /// The last capture of the same site, terminal folder or app was sent
     /// there by hand minutes ago (Labs › Repeat the last send).
     LastPick,
@@ -26,7 +24,6 @@ impl AutoSendBy {
     pub fn label(self) -> &'static str {
         match self {
             Self::Rule => "Rule",
-            Self::Jev => "Jev",
             Self::LastPick => "Same as last",
         }
     }

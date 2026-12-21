@@ -130,7 +130,6 @@ mod tests {
         for feature in [
             Feature::VoiceFilter,
             Feature::VoiceRemote,
-            Feature::MeetingRadar,
             Feature::Translate,
             Feature::Screenshots,
             Feature::ScreenRecording,

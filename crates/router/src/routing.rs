@@ -10,9 +10,9 @@
 //! A `routing.sites` rule covering the tab's URL comes first ([`site_rule`]).
 //!
 //! With `"experiments": {"smartRouting": true}`, [`smart`] decides instead, from clues
-//! [`look`] gathers; with `jevRouting` too, [`jev`] weighs them instead.
+//! [`look`] gathers.
 
-pub mod jev;
+pub mod corrections;
 pub mod look;
 pub mod named;
 pub mod policy;
@@ -661,16 +661,6 @@ pub fn judge_capture(
     bundle: &ScrawlBundle,
     live: look::Live,
 ) -> (smart::Judgement, Option<String>) {
-    judge_capture_with(dir, bundle, live, &jev::Hooks::default())
-}
-
-/// As `judge_capture`, with a replaceable model boundary for latency tests.
-pub fn judge_capture_with(
-    dir: &Path,
-    bundle: &ScrawlBundle,
-    live: look::Live,
-    hooks: &jev::Hooks,
-) -> (smart::Judgement, Option<String>) {
     let url = live.url.clone();
     if let Some(error) = &live.error {
         scrawl_log(format!("routing: {error}"));
@@ -682,50 +672,12 @@ pub fn judge_capture_with(
         smart::Policy::Ladder
     };
     let judgement = smart::decide(&evidence, policy);
-    let (judgement, jev) = if jev::enabled() {
-        let (judgement, record) = jev::judge(
-            &evidence,
-            judgement,
-            &jev::capture_state(bundle, url.as_deref()),
-            &jev::capture_asking(bundle, &evidence.candidates),
-            None,
-            hooks,
-            &jev::Thresholds::configured(),
-        );
-        let mut record = record;
-        let judgement = policy::suggest(
-            policy::AutoSend::configured(),
-            judgement,
-            &mut record,
-            &evidence.candidates,
-        );
-        scrawl_log(format!(
-            "routing (jev): {} · {}{}",
-            record.band.label(),
-            record.reason,
-            record
-                .ms
-                .map(|ms| format!(" · {ms} ms"))
-                .unwrap_or_default()
-        ));
-        jev::log_decision(
-            dir,
-            &judgement.decision,
-            &record,
-            bundle.target.app.as_deref(),
-        );
-        (judgement, Some(record))
-    } else {
-        (
-            gate_smart(
-                policy::AutoSend::configured(),
-                judgement,
-                &evidence.candidates,
-            ),
-            None,
-        )
-    };
-    if let Err(err) = write_record(dir, &evidence, &judgement, jev.as_ref()) {
+    let judgement = gate_smart(
+        policy::AutoSend::configured(),
+        judgement,
+        &evidence.candidates,
+    );
+    if let Err(err) = write_record(dir, &evidence, &judgement) {
         scrawl_log(format!("routing: couldn't save {RECORD}: {err:#}"));
     }
     let outcome = match &judgement.decision {
@@ -755,14 +707,14 @@ pub fn judge_capture_with(
     (judgement, url)
 }
 
-/// `routing.autoSend` over smart routing's own decision (Jev routing off): a weighed send that
+/// `routing.autoSend` over smart routing's own decision: a weighed send that
 /// may not go on its own becomes an offer with it first.
 fn gate_smart(
     mode: policy::AutoSend,
     judgement: smart::Judgement,
     candidates: &[smart::Candidate],
 ) -> smart::Judgement {
-    let home = jev::home_session(candidates);
+    let home = policy::home_session(candidates);
     let (judgement, suggested) = policy::apply(mode, judgement, home.as_ref());
     if suggested {
         scrawl_log(format!(
@@ -774,9 +726,8 @@ fn gate_smart(
 }
 
 /// `scrawl route --explain`: what smart routing sees for a bundle and what it decides, beside
-/// what the ladder (smart routing off) does, and what Jev said at capture time. `ask_jev` asks
-/// Jev again now (one call). Read-only.
-pub fn explain_bundle(bundle: &Path, url: Option<&str>, ask_jev: bool) -> Result<String> {
+/// what the ladder (smart routing off) does. Read-only.
+pub fn explain_bundle(bundle: &Path, url: Option<&str>) -> Result<String> {
     use std::fmt::Write as _;
     let dir = crate::bundle::resolve_bundle_dir(bundle)?;
     let (_, loaded) = crate::bundle::load_bundle(&dir)?;
@@ -825,30 +776,6 @@ pub fn explain_bundle(bundle: &Path, url: Option<&str>, ask_jev: bool) -> Result
     out.push_str(&smart::explain(&evidence, &judgement));
     if let Some(shown) = read_shown(&dir) {
         let _ = writeln!(out, "Shown     {}: {}", shown.kind, shown.why);
-    }
-    if let Some(saved) = jev::read_record(&dir) {
-        let _ = writeln!(out, "At capture (saved)");
-        out.push_str(&jev::explain(&saved));
-    }
-    if ask_jev {
-        // The sessions' last messages as they were when the capture finished.
-        let (now, mut record) = jev::judge(
-            &evidence,
-            judgement.clone(),
-            &jev::capture_state(&loaded, evidence.url.as_deref()),
-            &jev::capture_asking(&loaded, &evidence.candidates),
-            Some(loaded.created_at_ms),
-            &jev::Hooks::default(),
-            &jev::Thresholds::configured(),
-        );
-        policy::suggest(
-            policy::AutoSend::configured(),
-            now,
-            &mut record,
-            &evidence.candidates,
-        );
-        let _ = writeln!(out, "Asked now");
-        out.push_str(&jev::explain(&record));
     }
     let today = match tab.as_deref() {
         Some(tab) => {
@@ -983,14 +910,15 @@ pub fn explain_url(url: &str) -> Result<UrlExplanation> {
 }
 
 /// What the capsule would do with `judgement`: only a saved rule, a terminal rule, an app rule,
-/// or (with Auto-send with Jev on) Jev sends on its own; every weighed clue is a suggestion.
+/// sends on its own; every weighed clue is a suggestion.
 fn outcome_of(judgement: &smart::Judgement) -> String {
     use smart::{Basis, Decision, Scored, Source};
     let auto_sends = |to: &Scored| {
-        to.lead().is_some_and(|reason| match reason.basis {
-            Basis::Clue(Source::Rule | Source::AppRule | Source::TerminalRule) => true,
-            Basis::Jev => crate::env::get().config.jev_auto_send(),
-            _ => false,
+        to.lead().is_some_and(|reason| {
+            matches!(
+                reason.basis,
+                Basis::Clue(Source::Rule | Source::AppRule | Source::TerminalRule)
+            )
         })
     };
     match &judgement.decision {
@@ -1028,12 +956,8 @@ pub fn write_record(
     dir: &Path,
     evidence: &smart::Evidence,
     judgement: &smart::Judgement,
-    jev: Option<&jev::Record>,
 ) -> Result<()> {
-    let mut body = serde_json::json!({ "evidence": evidence, "decision": judgement.decision });
-    if let Some(jev) = jev {
-        body["jev"] = serde_json::to_value(jev)?;
-    }
+    let body = serde_json::json!({ "evidence": evidence, "decision": judgement.decision });
     std::fs::write(dir.join(RECORD), serde_json::to_vec_pretty(&body)?)?;
     Ok(())
 }
@@ -1085,51 +1009,6 @@ pub fn read_shown(dir: &Path) -> Option<Shown> {
     serde_json::from_value(value.get("shown")?.clone()).ok()
 }
 
-/// Counts Kit's pick of `session` for the capture in `dir` (a chip, or a send left to stand)
-/// toward a `routing.sites`, `routing.terminals` or `routing.apps` rule, with Jev routing on. Once two agree, the
-/// rule to offer is saved in its `routing.json` as `offerRule` and returned.
-pub fn learn_capture(dir: &Path, session: &str) -> Option<policy::OfferRule> {
-    if !jev::enabled() {
-        return None;
-    }
-    let path = dir.join(RECORD);
-    let mut body: serde_json::Value = serde_json::from_slice(&std::fs::read(&path).ok()?).ok()?;
-    if body.get("undone").is_some_and(|u| !u.is_null()) {
-        return None;
-    }
-    let evidence: smart::Evidence = serde_json::from_value(body.get("evidence")?.clone()).ok()?;
-    // A saved rule that sent it already says where it goes; anything else was a guess, so
-    // picking it counts toward offering one.
-    if let Some(smart::Decision::Send { to, .. }) = body
-        .get("decision")
-        .and_then(|d| serde_json::from_value(d.clone()).ok())
-        && to.candidate.id == session
-        && policy::explicit(&to)
-    {
-        return None;
-    }
-    evidence.candidates.iter().find(|c| c.id == session)?;
-    let bundle_id = crate::bundle::load_bundle(dir)
-        .ok()
-        .and_then(|(_, bundle)| bundle.target.bundle_id);
-    let (counted, offer) = policy::learn_pick(
-        evidence.url.as_deref(),
-        evidence.terminal.as_deref(),
-        bundle_id.as_deref(),
-        session,
-    );
-    let counted = counted?;
-    // Kept so an undo of the send can take the pick back (`undo`).
-    body["learned"] = serde_json::to_value(&counted).ok()?;
-    if let Some(offer) = &offer {
-        body["offerRule"] = serde_json::to_value(offer).ok()?;
-    }
-    if let Ok(bytes) = serde_json::to_vec_pretty(&body) {
-        let _ = std::fs::write(&path, bytes);
-    }
-    offer
-}
-
 pub fn read_record(dir: &Path) -> Option<smart::Evidence> {
     let value: serde_json::Value =
         serde_json::from_slice(&std::fs::read(dir.join(RECORD)).ok()?).ok()?;
@@ -1152,7 +1031,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn autosend_gates_smart_routings_weighed_sends_with_jev_off() {
+    fn autosend_gates_smart_routings_weighed_sends() {
         let scored = |id: &str, basis: smart::Basis| smart::Scored {
             candidate: smart::Candidate {
                 id: id.into(),
@@ -1641,8 +1520,8 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         assert_eq!(read_shown(&dir), None);
         std::fs::write(dir.join(RECORD), br#"{"evidence": {"x": 1}}"#).unwrap();
-        record_shown(&dir, &Shown::guess("Jev's pick")).unwrap();
-        assert_eq!(read_shown(&dir), Some(Shown::guess("Jev's pick")));
+        record_shown(&dir, &Shown::guess("Smart pick")).unwrap();
+        assert_eq!(read_shown(&dir), Some(Shown::guess("Smart pick")));
         let body: serde_json::Value =
             serde_json::from_slice(&std::fs::read(dir.join(RECORD)).unwrap()).unwrap();
         assert_eq!(body["evidence"]["x"], 1);

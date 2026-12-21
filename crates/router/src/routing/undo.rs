@@ -24,7 +24,7 @@ use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::{jev, policy};
+use super::{corrections, policy};
 use crate::env::log as scrawl_log;
 use crate::opencode::{self, Posted};
 
@@ -192,7 +192,7 @@ pub fn deliveries_dir() -> Option<PathBuf> {
 
 /// Remembers a send in [`deliveries_dir`] and says how to undo it. Failures are logged.
 pub fn remember(session: &str, title: Option<&str>, posted: &Posted, origin: Origin) -> Sent {
-    let now = jev::now_ms();
+    let now = corrections::now_ms();
     let record = Record {
         delivery_id: new_id(now),
         time: now,
@@ -290,7 +290,14 @@ pub fn window() -> Duration {
 pub fn undo(id: &str, deadline: Duration) -> Result<Report> {
     let dir = deliveries_dir().context("no deliveries folder")?;
     let until = Instant::now() + deadline;
-    undo_with(&dir, id, &Api::default(), window(), jev::now_ms(), until)
+    undo_with(
+        &dir,
+        id,
+        &Api::default(),
+        window(),
+        corrections::now_ms(),
+        until,
+    )
 }
 
 /// Undoes the send `id` remembered in `dir`, retrying a busy session until `until`. Errors
@@ -677,7 +684,7 @@ fn disown(session: &str, api: &Api) -> Result<Undone> {
 /// Logs the undo as a correction, takes back the pick the send counted, and marks a capture.
 fn after(record: &Record, undone: Undone, now: u64) {
     if let Some(line) = correction(record, undone, now)
-        && let Err(err) = jev::write_correction(&line)
+        && let Err(err) = corrections::write_correction(&line)
     {
         scrawl_log(format!("undo: correction not logged: {err:#}"));
     }
@@ -1649,7 +1656,7 @@ mod tests {
         let dir = temp_dir("log");
         let record = read(&dir, &sent(&dir, true)).unwrap();
         let line = correction(&record, Undone::Reverted, 9).unwrap();
-        jev::check(&line).unwrap();
+        corrections::check(&line).unwrap();
         assert_eq!(line["event"], "undo");
         assert_eq!(line["decision_id"], "d1");
         assert_eq!(line["item_id"], "A1B2");
@@ -1687,7 +1694,7 @@ mod tests {
             undone: None,
         };
         let line = correction(&record, Undone::Disowned, 9).unwrap();
-        jev::check(&line).unwrap();
+        corrections::check(&line).unwrap();
         assert_eq!(line["bundle"], "b.scrawl");
         assert_eq!(line["kind"], "capture");
         assert!(!capture_undone(&bundle));

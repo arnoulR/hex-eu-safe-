@@ -476,7 +476,8 @@ fn footer(ui: &Ui, p: Paint, cx: &Cx<Ui>) -> El {
     let status = ui.view.as_ref().map(|view| &view.update_status);
     // The refresh button stands in for "Check for updates" while nothing
     // else is happening; a check already running can't be asked for again.
-    let check = match status {
+    // HexS without the `updater` feature never shows it.
+    let check = match status.filter(|_| cfg!(feature = "updater")) {
         Some(DesktopUpdateStatus::Current | DesktopUpdateStatus::Failed) => {
             Some(check_button(p, true))
         }

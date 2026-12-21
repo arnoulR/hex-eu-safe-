@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 use color_eyre::eyre::Result;
 use objc2_core_audio::AudioObjectID;
 
-use super::listeners::{ListenerKind, ListenerSignal, RouteListeners};
+use super::listeners::{ListenerSignal, RouteListeners};
 use super::ring::SampleConsumer;
 use super::tap::{Recorded, Tap};
 use super::tap_state::{
@@ -120,10 +120,6 @@ impl ProcessTapSource {
             Scope::App(_) => default_output_device_id(),
         };
         let signal = ListenerSignal::new();
-        let wake_signal = Arc::clone(&signal);
-        crate::meeting::radar::set_playback_waker(Some(Arc::new(move || {
-            wake_signal.notify(ListenerKind::PlaybackState);
-        })));
         let listeners = RouteListeners::new(
             Arc::clone(&signal),
             !matches!(scope, Scope::Output(_)),
@@ -207,7 +203,8 @@ impl ProcessTapSource {
 
     fn open(&mut self, recorded: Recorded) -> Result<()> {
         self.close();
-        let muted = crate::meeting::playback_muted();
+        // HexS: call playback is never muted to the user's ears.
+        let muted = false;
         let callbacks = Arc::new(AtomicU64::new(0));
         let format_error = Arc::new(AtomicBool::new(false));
         let (tap, rate, consumer) = Tap::start(
@@ -278,7 +275,7 @@ impl ProcessTapSource {
             .then(default_output_uid)
             .flatten();
         let target_device = self.target_device_id();
-        let muted = crate::meeting::playback_muted();
+        let muted = false;
         let (tap, rate, mut consumer) = Tap::start(
             &recorded,
             muted,
@@ -444,30 +441,10 @@ impl ProcessTapSource {
     }
 }
 
-impl Drop for ProcessTapSource {
-    fn drop(&mut self) {
-        crate::meeting::radar::set_playback_waker(None);
-    }
-}
-
 impl LiveSource for ProcessTapSource {
     fn poll(&mut self, sink: &PacketSink) -> std::result::Result<(), String> {
         let now = Instant::now();
         let batch = self.signal.take();
-        let wanted_mute = crate::meeting::playback_muted();
-        if self.tap.is_some()
-            && wanted_mute != self.muted_output
-            && let Some(recorded) = self.recorded.clone()
-        {
-            tracing::info!(
-                muted = wanted_mute,
-                "system audio tap swapping in place for playback mute"
-            );
-            self.swap(recorded, sink).map_err(|error| {
-                self.record_tap_failure();
-                format!("{error:#}")
-            })?;
-        }
         if batch.playback_state_changed {
             self.playback_checked = None;
         }

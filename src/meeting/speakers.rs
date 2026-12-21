@@ -393,6 +393,7 @@ impl Speakers {
     }
 
     /// The display label `id` goes by in this meeting (`"Alice"` or `"Speaker 1"`).
+    #[cfg(test)]
     pub fn display(&self, id: &SpeakerId) -> Option<&str> {
         self.find(id).map(Speaker::display_str)
     }

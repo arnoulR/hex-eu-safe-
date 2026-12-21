@@ -704,7 +704,7 @@ struct Routed {
     sending: bool,
     /// Opened from a queued send via `⌄` to redirect or cancel.
     queued: bool,
-    /// The `Always…` configurator opened on a Jev or last-pick auto-send:
+    /// The `Always…` configurator opened on a last-pick auto-send:
     /// the send waits while Kit picks the rule's scope.
     always: Option<AlwaysConfig>,
     /// A rule saved from that configurator: it says so, and the send goes on.
@@ -1803,7 +1803,7 @@ mod tests {
         assert_eq!(done(&flow, 10.0).lead, Lead::Check);
         assert_eq!(done(&flow, 10.0).ask, None, "Undo, as a pick has");
         assert_eq!(done(&flow, 15.0).ask, None, "nothing after the window");
-        // Subtle muted provenance names why it auto-sends ("Rule" or "Smart");
+        // Subtle muted provenance names why it auto-sends ("Rule" or "Same as last");
         // the Undo chip's ring drains to the window's end.
         assert_eq!(done(&flow, 10.0).why.as_deref(), Some("Rule"));
         assert!(done(&flow, 10.0).strong_text);
@@ -3777,7 +3777,7 @@ mod tests {
         assert_eq!(flow.pres(0.4), Pres::Hidden);
     }
 
-    /// A Jev or "Same as last" auto-send offers `Always…`: turning the pick
+    /// A "Same as last" auto-send offers `Always…`: turning the pick
     /// into a rule pauses the send while Kit chooses, and saving it lets the
     /// send go on.
     #[test]
@@ -3791,7 +3791,8 @@ mod tests {
             host: "github.com".into(),
             default_subpath: true,
         };
-        for by in [AutoSendBy::Jev, AutoSendBy::LastPick] {
+        {
+            let by = AutoSendBy::LastPick;
             let mut flow = Flow::new();
             flow.input(Input::RuleMatch(Some(site.clone())), 0.0);
             let to = Dest::new("ACME", "suggested")
@@ -3810,11 +3811,7 @@ mod tests {
             let sending = done(&flow, 0.1);
             assert_eq!(sending.text, "Sending to ACME", "{by:?}");
             assert_eq!(sending.always_button, Some(false), "{by:?}");
-            let provenance = match by {
-                AutoSendBy::Jev => "Smart",
-                _ => "Same as last",
-            };
-            assert_eq!(sending.why.as_deref(), Some(provenance), "{by:?}");
+            assert_eq!(sending.why.as_deref(), Some("Same as last"), "{by:?}");
             assert!(sending.undo && sending.countdown.is_some(), "{by:?}");
 
             // Opening it holds the send: the ring stands still, the router
@@ -3894,14 +3891,14 @@ mod tests {
             })),
             0.0,
         );
-        let to = Dest::new("HEX", "Jev").session("ses_hex");
+        let to = Dest::new("HEX", "picked").session("ses_hex");
         flow.input(
             Input::Routed(Route::Rule {
                 to: to.clone(),
                 suggested: vec![to],
                 recent: Vec::new(),
                 site: None,
-                by: AutoSendBy::Jev,
+                by: AutoSendBy::LastPick,
             }),
             0.0,
         );
@@ -3937,19 +3934,19 @@ mod tests {
     }
 
     /// A bare `localhost` or an unbundled dev build teaches no rule: the
-    /// button would do nothing, so a Jev auto-send never shows it.
+    /// button would do nothing, so a last-pick auto-send never shows it.
     #[test]
     fn an_auto_send_with_no_scope_to_save_offers_no_always_button() {
         use super::super::surface::Id;
         let mut flow = Flow::new();
-        let to = Dest::new("ACME", "Jev").session("ses_acme");
+        let to = Dest::new("ACME", "picked").session("ses_acme");
         flow.input(
             Input::Routed(Route::Rule {
                 to: to.clone(),
                 suggested: vec![to],
                 recent: Vec::new(),
                 site: None,
-                by: AutoSendBy::Jev,
+                by: AutoSendBy::LastPick,
             }),
             0.0,
         );
@@ -4030,23 +4027,23 @@ mod tests {
     }
 
     #[test]
-    fn auto_send_provenance_shows_rule_or_jev_and_clears_when_delivered() {
+    fn auto_send_provenance_shows_its_reason_and_clears_when_delivered() {
         let mut flow = Flow::new();
-        let to = Dest::new("ACME", "Jev").session("ses_acme");
+        let to = Dest::new("ACME", "picked").session("ses_acme");
         flow.input(
             Input::Routed(Route::Rule {
                 to: to.clone(),
                 suggested: vec![to],
                 recent: Vec::new(),
                 site: None,
-                by: AutoSendBy::Jev,
+                by: AutoSendBy::LastPick,
             }),
             0.0,
         );
         let pre = done(&flow, 0.0);
         assert_eq!(pre.text, "Sending to ACME");
         assert!(pre.strong_text);
-        assert_eq!(pre.why.as_deref(), Some("Smart"));
+        assert_eq!(pre.why.as_deref(), Some("Same as last"));
         assert!(pre.undo);
 
         flow.input(Input::Settled, 0.5);

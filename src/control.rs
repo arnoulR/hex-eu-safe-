@@ -239,12 +239,10 @@ pub enum ControlCommand {
     },
     /// Takes the newest send back while it can be undone.
     ScrawlCaptureUndo,
-    /// What routing sees for a capture and what it decides. `ask_jev` asks
-    /// Jev again (one call).
+    /// What routing sees for a capture and what it decides. An `ask_jev`
+    /// field from older callers is ignored.
     ScrawlCaptureRoute {
         capture: String,
-        #[serde(default)]
-        ask_jev: bool,
     },
 }
 

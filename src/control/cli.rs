@@ -941,9 +941,6 @@ pub enum CaptureCommand {
         /// Accepted for Scrawl's spelling; `route` only ever explains.
         #[arg(long, hide = true)]
         explain: bool,
-        /// Ask Jev again now (one call); `--url` never asks.
-        #[arg(long)]
-        ask_jev: bool,
         #[command(flatten)]
         output: Output,
     },
@@ -1017,10 +1014,9 @@ pub fn capture(command: CaptureCommand) -> u8 {
             capture,
             url,
             explain: _,
-            ask_jev,
             output,
         } => match (capture, url) {
-            (Some(capture), _) => (C::ScrawlCaptureRoute { capture, ask_jev }, output),
+            (Some(capture), _) => (C::ScrawlCaptureRoute { capture }, output),
             (None, Some(url)) => return explain_route_url(&url, output),
             (None, None) => {
                 return print(
@@ -1057,9 +1053,7 @@ pub fn capture(command: CaptureCommand) -> u8 {
                 always,
             } => Ok(crate::linux::service::capture_send(capture, to, always)),
             C::ScrawlCaptureUndo => Ok(crate::linux::service::capture_undo()),
-            C::ScrawlCaptureRoute { capture, ask_jev } => {
-                crate::capture_host::explain_capture(&capture, ask_jev)
-            }
+            C::ScrawlCaptureRoute { capture } => crate::capture_host::explain_capture(&capture),
             C::ScrawlCapture { action } => Ok(crate::linux::service::capture(action)),
             _ => unreachable!("only capture commands"),
         };

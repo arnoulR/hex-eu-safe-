@@ -148,9 +148,9 @@ impl Pump {
                 None
             }
             #[cfg(hex_capture)]
-            ControlCommand::ScrawlCaptureRoute { capture, ask_jev } => {
+            ControlCommand::ScrawlCaptureRoute { capture } => {
                 background(reply, move || {
-                    crate::capture_host::explain_capture(&capture, ask_jev)
+                    crate::capture_host::explain_capture(&capture)
                 });
                 None
             }

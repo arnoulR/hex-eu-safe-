@@ -717,9 +717,7 @@ impl crate::control::host::Host for WindowsControl {
                     .map(|()| ControlReply::done("Asked Hex to take the newest send back"))
                     .map_err(|error| ControlError::new("not-ready", format!("{error:#}")))
             }
-            C::ScrawlCaptureRoute { capture, ask_jev } => {
-                capture::explain_capture(&capture, ask_jev)
-            }
+            C::ScrawlCaptureRoute { capture } => capture::explain_capture(&capture),
             _ => unreachable!("only Annotate's commands"),
         };
         result.unwrap_or_else(ControlReply::from)

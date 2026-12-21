@@ -8,7 +8,6 @@ use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::jev::{Band, Record};
 use super::smart::{Basis, Candidate, Decision, Judgement, Scored, Source};
 
 // MARK: Auto-send
@@ -17,10 +16,10 @@ use super::smart::{Basis, Candidate, Decision, Judgement, Scored, Source};
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum AutoSend {
-    /// Only deterministic sources ([`obeyed`]); Jev's pick and smart weighing suggest.
+    /// Only deterministic sources ([`obeyed`]); smart weighing suggests.
     #[default]
     Rules,
-    /// Jev's send band too, and smart routing's weighed sends, after the undo countdown.
+    /// Smart routing's weighed sends too, after the undo countdown.
     Confident,
     /// Nothing but an address: rules only order the list.
     Never,
@@ -104,7 +103,19 @@ fn addressed(to: &Scored) -> bool {
 }
 
 /// The most sessions a suggestion lists.
-const LISTED: usize = super::jev::CHIPS;
+const LISTED: usize = 4;
+
+/// The title of the session captures fall back to.
+const HOME_TITLE: &str = "HOME";
+
+/// The open root session titled HOME, the newest if there are several.
+pub fn home_session(candidates: &[Candidate]) -> Option<Candidate> {
+    candidates
+        .iter()
+        .filter(|c| c.title.trim().eq_ignore_ascii_case(HOME_TITLE))
+        .max_by_key(|c| c.updated_ms)
+        .cloned()
+}
 
 /// `judgement` under `mode`: a send that may not go on its own becomes an offer with what it
 /// would have sent first (pre-selected), then its runners-up, the rest of the ranking and HOME.
@@ -136,7 +147,7 @@ pub fn apply(mode: AutoSend, judgement: Judgement, home: Option<&Candidate>) -> 
             candidate: home.clone(),
             score: 0,
             reasons: vec![super::smart::Reason {
-                basis: Basis::JevHome,
+                basis: Basis::Home,
                 points: 0,
                 why: "HOME".into(),
                 directory: None,
@@ -150,31 +161,6 @@ pub fn apply(mode: AutoSend, judgement: Judgement, home: Option<&Candidate>) -> 
         },
         true,
     )
-}
-
-/// [`apply`] to a decision Jev or smart routing made, noting a suggestion in `record`: its
-/// band becomes `ask`, `would` keeps the band it had (`send` or `fallback`) and `suggested`
-/// is set, so the eval can count what would have been sent.
-pub fn suggest(
-    mode: AutoSend,
-    judgement: Judgement,
-    record: &mut Record,
-    candidates: &[Candidate],
-) -> Judgement {
-    let home = super::jev::home_session(candidates);
-    let (judgement, suggested) = apply(mode, judgement, home.as_ref());
-    if suggested {
-        record.suggested = true;
-        record.would = Some(record.band);
-        record.band = Band::Ask;
-        record.chips = super::jev::chips_of(&judgement.decision);
-        record.reason = format!(
-            "{} · suggested, autoSend is {}",
-            record.reason,
-            mode.label()
-        );
-    }
-    judgement
 }
 
 // MARK: General-purpose apps
@@ -796,15 +782,15 @@ mod tests {
     #[test]
     fn under_rules_a_guess_suggests_and_a_rule_sends() {
         let home = candidate("ses_home", "/tmp/home");
-        let jev = send(
-            scored("ses_a", Basis::Jev, 95),
-            vec![scored("ses_b", Basis::Jev, 3)],
+        let guess = send(
+            scored("ses_a", Basis::Recent, 95),
+            vec![scored("ses_b", Basis::Recent, 3)],
             vec![scored("ses_c", Basis::Clue(Source::Terminal), 70)],
         );
-        let (j, suggested) = apply(AutoSend::Rules, jev.clone(), Some(&home));
+        let (j, suggested) = apply(AutoSend::Rules, guess.clone(), Some(&home));
         assert!(suggested);
         assert_eq!(offered(&j), ["ses_a", "ses_b", "ses_c", "ses_home"]);
-        let (j, suggested) = apply(AutoSend::Confident, jev, Some(&home));
+        let (j, suggested) = apply(AutoSend::Confident, guess, Some(&home));
         assert!(!suggested);
         assert!(matches!(j.decision, Decision::Send { .. }));
         for source in [

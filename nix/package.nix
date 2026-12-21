@@ -124,10 +124,6 @@ rustPlatform.buildRustPackage (finalAttrs: {
       # The iOS cleaner's instructions and Core ML loader, compared by tests.
       ../ios/HEXMobile/TranscriptCleanup.swift
       ../ios/HEXMobile/CleanupV3/CleanupV3Engine.swift
-      # The Labs registry's published copy: a Rust test compares it to the registry.
-      ../site/src/labs.json
-      # The site's copy of skills/hex/SKILL.md, compared by a Rust test.
-      ../site/public/skill.md
       # Third-party model and component notices: verified by Rust tests and shipped with the package.
       ../THIRD_PARTY_NOTICES.md
       ../macos/HexMicrophoneDriver/Info.plist

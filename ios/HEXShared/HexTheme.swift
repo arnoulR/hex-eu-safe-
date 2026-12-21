@@ -197,7 +197,7 @@ struct HexStatusDot: View {
     }
 }
 
-/// Hex's concentric-hexagon brand mark (`site/src/App.tsx`).
+/// Hex's concentric-hexagon brand mark.
 struct HexMarkView: View {
     var size: CGFloat = 20
     var color: Color = HexTheme.textBase

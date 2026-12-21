@@ -12,9 +12,7 @@
 use std::path::{Path, PathBuf};
 
 /// The general hex skill, published as skills/hex/SKILL.md next to the other
-/// skills. The site serves the same words at /hex/skill.md (site/public/skill.md,
-/// kept identical by this module's tests and site/seo.test.ts), so an agent that
-/// installs it and one that reads the page get the same guide.
+/// skills.
 pub(crate) const HEX_SKILL: &str = include_str!("../skills/hex/SKILL.md");
 
 /// A skill Hex ships: its folder under an agent's skills and its SKILL.md.
@@ -911,20 +909,12 @@ mod tests {
     }
 
     #[test]
-    fn the_hex_skill_is_the_site_s_guide_and_installs_for_an_agent() {
+    fn the_hex_skill_installs_for_an_agent() {
         assert!(
             HEX_SKILL
                 .replace("\r\n", "\n")
                 .starts_with("---\nname: hex\n"),
             "a SKILL.md"
-        );
-        // skills/hex/SKILL.md is what the app installs; the site serves the
-        // same guide at /hex/skill.md. Compare lines so a CRLF checkout
-        // (`core.autocrlf` on Windows) doesn't read as drift.
-        assert_eq!(
-            HEX_SKILL.replace("\r\n", "\n"),
-            include_str!("../site/public/skill.md").replace("\r\n", "\n"),
-            "skills/hex/SKILL.md and site/public/skill.md must stay identical"
         );
         let temp = TempDir::new("hex-skill");
         let home = temp.path().join("home");

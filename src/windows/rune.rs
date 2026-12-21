@@ -113,8 +113,6 @@ pub(crate) enum ShortcutTarget {
     ModelSwitch,
     /// Labs › Meeting shortcut: starts or stops recording a meeting.
     Meeting,
-    /// Labs › Screen recording shortcut: toggles the standalone recording.
-    ScreenshotRecord,
     /// Toggle mode's cancel shortcut.
     Cancel,
 }
@@ -246,10 +244,6 @@ pub fn open(event_path: PathBuf, shutdown: &'static AtomicBool, start_hidden: bo
     };
     let hud = crate::rune_hud::install(&mut app);
     crate::rune_ui::live_text::install(&mut app, crate::rune_hud::live_text_place);
-    // The capture capsule, picker, and ink; the runtime thread keeps them to
-    // follow Show in screen recordings.
-    let capture_overlays =
-        crate::rune_ui::capture_capsule::feed::CaptureOverlays::install(&mut app);
     let meetings = crate::meeting::runtime::Meetings::install(&mut app, shutdown)
         .inspect_err(|error| tracing::error!(%error, "meetings could not start"))
         .ok();
@@ -317,7 +311,6 @@ pub fn open(event_path: PathBuf, shutdown: &'static AtomicBool, start_hidden: bo
                 &runtime_shared,
                 shutdown,
                 hud,
-                capture_overlays,
                 runtime_tray.as_deref(),
                 dictations,
                 processing,
@@ -404,7 +397,6 @@ fn run_runtime(
     shared: &Shared,
     shutdown: &AtomicBool,
     indicator: crate::rune_hud::HudSender,
-    mut capture_overlays: crate::rune_ui::capture_capsule::feed::CaptureOverlays,
     tray: Option<&rune::Tray>,
     dictations: crate::dictation::service::DictationQueue,
     processing: crate::dictation::modes::ProcessingState,
@@ -453,9 +445,6 @@ fn run_runtime(
             break;
         }
         host.refresh();
-        // Rune makes each overlay window per show from the options it kept at
-        // install, so follow the setting here, as macOS's pump does.
-        capture_overlays.follow_recordings();
         let published = Arc::new(host.publish());
         let changed = {
             let mut current = lock(&shared.published);
@@ -687,40 +676,6 @@ impl crate::control::host::Host for WindowsControl {
 
     fn shortcut_rules(&self) -> crate::control::settings::ShortcutRules {
         crate::rune_ui::shortcut_rules()
-    }
-
-    /// `hex annotate`: recording commands wait for the listener's capture
-    /// host; the captures folder is read here.
-    fn annotate(&self, command: crate::control::ControlCommand) -> ControlReply {
-        use crate::capture_host::{self as capture, CaptureCommand, CaptureControl};
-        use crate::control::ControlCommand as C;
-        let result = match command {
-            C::ScrawlCapture { action } => {
-                let (sender, receiver) = mpsc::sync_channel(1);
-                capture::send_to_listener(CaptureControl::Reply(action, sender))
-                    .map_err(|error| ControlError::new("not-ready", format!("{error:#}")))
-                    .and_then(|()| {
-                        receiver.recv_timeout(Duration::from_secs(5)).map_err(|_| {
-                            ControlError::new("unavailable", "the listener didn't answer")
-                        })
-                    })
-            }
-            C::ScrawlCaptureList { limit } => capture::list_captures(limit),
-            C::ScrawlCaptureShow { capture } => capture::show_capture(&capture),
-            C::ScrawlCaptureSend {
-                capture,
-                to,
-                always,
-            } => capture::send_capture(&capture, to, always),
-            C::ScrawlCaptureUndo => {
-                capture::send_to_listener(CaptureControl::Command(CaptureCommand::Undo))
-                    .map(|()| ControlReply::done("Asked Hex to take the newest send back"))
-                    .map_err(|error| ControlError::new("not-ready", format!("{error:#}")))
-            }
-            C::ScrawlCaptureRoute { capture } => capture::explain_capture(&capture),
-            _ => unreachable!("only Annotate's commands"),
-        };
-        result.unwrap_or_else(ControlReply::from)
     }
 }
 

@@ -278,8 +278,6 @@ impl AppSettings {
         // After every repair that can put Annotate back on its default
         // shortcut, which a saved record shortcut may now share: a mouse
         // button with Labs › Mouse shortcuts off, or a bare left click.
-        #[cfg(hex_capture)]
-        settings.clear_record_shortcut_sharing_capture();
         settings.repair_translate_hotkey();
         settings.migrate_legacy_replacements();
         settings.normalize_mode_application_names();
@@ -756,11 +754,6 @@ fn needs_backup(data: &[u8]) -> bool {
     };
     settings.validate_recording_duck_volume().is_err()
         || crate::transcription::models::validate_saved(&settings.transcription).is_err()
-}
-
-#[cfg(hex_capture)]
-pub(super) fn healthy_file(path: &Path) -> bool {
-    fs::read(path).is_ok_and(|data| !needs_backup(&data))
 }
 
 fn backup_path(path: &Path, data: &[u8]) -> PathBuf {

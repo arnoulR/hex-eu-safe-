@@ -118,14 +118,6 @@ pub(super) enum DevCommand {
         #[arg(value_enum)]
         pane: control::developer_control::DeveloperPane,
     },
-    #[cfg(all(debug_assertions, hex_capture))]
-    /// Run a capture headlessly, feeding WAV files in place of the
-    /// microphone, and write its bundle (needs the `capture` experiment).
-    CaptureReplay {
-        /// WAV files, joined with 300 ms of silence.
-        #[arg(required = true)]
-        wavs: Vec<PathBuf>,
-    },
     /// Render offline audio through the Hex Microphone voice filter.
     VoiceFilter {
         #[command(subcommand)]

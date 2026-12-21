@@ -47,11 +47,6 @@ pub(super) fn shortcuts(ui: &mut Ui, query: &str) {
             label: "M".into(),
         }),
     });
-    #[cfg(hex_capture)]
-    {
-        settings.capture.enabled = true;
-        ui.platform.scrawl = Some(platform::ScrawlView::preview());
-    }
     crate::labs::apply(&settings.labs);
     if Pane::Shortcuts.shown(ui) {
         ui.pane = Pane::Shortcuts;
@@ -93,15 +88,11 @@ pub(super) fn backup_microphone_lab(ui: &mut Ui) {
 pub(super) fn labs_with_some_on(ui: &mut Ui) {
     *ui = mac_fixture();
     for feature in [
-        crate::labs::Feature::LiveText,
+        crate::labs::Feature::FasterLiveText,
         crate::labs::Feature::SmartSpacing,
         crate::labs::Feature::TapOrHold,
     ] {
         feature.set(&mut ui.settings, true);
-    }
-    #[cfg(hex_capture)]
-    {
-        ui.platform.scrawl = Some(platform::ScrawlView::preview());
     }
     ui.labs_open = true;
 }

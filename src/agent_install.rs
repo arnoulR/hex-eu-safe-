@@ -1,10 +1,8 @@
-//! Hex's skills in coding agents' own folders, and hex on PATH for the agents
-//! that run it. Two skills ship: hex ([HEX_SKILL], the guide at
-//! anoma.ly/hex/skill.md, for General's Control with an agent card) and
-//! hex-annotate ([SKILL], for the Annotate pane's Agents section, Labs ›
-//! Install agent skill from Annotate). Every path is given, so a row reads a
-//! status and an install writes where it is asked, and a hex another program
-//! owns is never touched.
+//! Hex's skill in coding agents' own folders, and hex on PATH for the agents
+//! that run it: hex ([HEX_SKILL], the guide at anoma.ly/hex/skill.md, for
+//! General's Control with an agent card). Every path is given, so a row reads
+//! a status and an install writes where it is asked, and a hex another
+//! program owns is never touched.
 //!
 //! Codex and Pi share ~/.agents/skills, where npx skills writes too, so a
 //! copy there is read by content and never written twice. A symlinked
@@ -12,9 +10,6 @@
 //! nothing is written through the link.
 
 use std::path::{Path, PathBuf};
-
-/// The guide "hex annotate skill" prints, embedded from the repository.
-pub(crate) use crate::control::cli::annotate_read::SKILL;
 
 /// The general hex skill, published as skills/hex/SKILL.md next to the other
 /// skills. The site serves the same words at /hex/skill.md (site/public/skill.md,
@@ -28,11 +23,6 @@ struct Skill {
     folder: &'static str,
     text: &'static str,
 }
-
-const ANNOTATE: Skill = Skill {
-    folder: "hex-annotate",
-    text: SKILL,
-};
 
 const HEX: Skill = Skill {
     folder: "hex",
@@ -158,12 +148,6 @@ impl Paths {
         self.home.join(".agents")
     }
 
-    /// ~/.agents/skills/hex-annotate/SKILL.md.
-    #[cfg(test)]
-    pub(crate) fn shared_skill(&self) -> PathBuf {
-        self.shared(ANNOTATE)
-    }
-
     fn shared(&self, skill: Skill) -> PathBuf {
         self.shared_folder().join(relative(skill))
     }
@@ -182,17 +166,9 @@ impl Paths {
         }
     }
 
-    /// The hex-annotate SKILL.md the agent reads and an install writes.
-    /// Codex reads the shared copy; Pi reads the shared copy when npx skills
-    /// already wrote one, else its own.
-    #[cfg(test)]
-    pub(crate) fn skill_path(&self, agent: Agent) -> PathBuf {
-        self.path_of(agent, ANNOTATE)
-    }
-
-    /// The general hex SKILL.md the agent reads, chosen as
-    /// [`Self::skill_path`] chooses: ~/.claude/skills/hex, ~/.agents/skills/hex
-    /// for Codex (and for Pi when it is there), ~/.config/opencode/skills/hex,
+    /// The hex SKILL.md the agent reads and an install writes:
+    /// ~/.claude/skills/hex, ~/.agents/skills/hex for Codex (and for Pi when
+    /// npx skills already wrote one there), ~/.config/opencode/skills/hex,
     /// and ~/.pi/agent/skills/hex.
     #[cfg(test)]
     pub(crate) fn hex_skill_path(&self, agent: Agent) -> PathBuf {
@@ -219,11 +195,6 @@ fn nonempty(name: &str) -> Option<PathBuf> {
     std::env::var_os(name)
         .filter(|value| !value.is_empty())
         .map(PathBuf::from)
-}
-
-/// Every agent's folder and hex-annotate skill as this computer has them.
-pub(crate) fn status(paths: &Paths) -> Vec<AgentStatus> {
-    status_of(paths, ANNOTATE)
 }
 
 /// Every agent's folder and general hex skill as this computer has them.
@@ -269,16 +240,7 @@ fn is_symlink(path: &Path) -> bool {
     std::fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink())
 }
 
-/// Writes this Hex's hex-annotate skill into the agent's folder, creating its
-/// directories, with a staging file renamed into place so a crash leaves the
-/// old file or the complete new one. Nothing else in the folder is touched. A
-/// symlinked skill or folder is left where it is.
-pub(crate) fn install(paths: &Paths, agent: Agent) -> Result<PathBuf, String> {
-    install_of(paths, agent, ANNOTATE)
-}
-
-/// Writes the general hex skill into the agent's folder, as [`install`]
-/// writes hex-annotate.
+/// Writes the general hex skill into the agent's folder.
 pub(crate) fn install_hex(paths: &Paths, agent: Agent) -> Result<PathBuf, String> {
     install_of(paths, agent, HEX)
 }
@@ -771,47 +733,127 @@ mod tests {
             home: home.clone(),
             ..Paths::default()
         };
-        let before = status(&paths);
+        let before = hex_status(&paths);
         assert!(before[1].found, "Claude Code's folder exists");
         assert!(before[2].found, "Codex's folder exists");
         assert!(!before[0].found, "OpenCode's folder is absent");
         assert!(before[3].found, "Pi's folder exists");
         assert_eq!(before[1].skill, SkillState::Missing);
-        assert_eq!(
-            before[1].path,
-            home.join(".claude/skills/hex-annotate/SKILL.md")
-        );
+        assert_eq!(before[1].path, home.join(".claude/skills/hex/SKILL.md"));
         assert_eq!(
             before[2].path,
-            home.join(".agents/skills/hex-annotate/SKILL.md"),
+            home.join(".agents/skills/hex/SKILL.md"),
             "Codex reads the shared copy"
         );
-        assert_eq!(
-            before[3].path,
-            home.join(".pi/agent/skills/hex-annotate/SKILL.md")
-        );
+        assert_eq!(before[3].path, home.join(".pi/agent/skills/hex/SKILL.md"));
 
         // A skill Hex wrote reads current; an edited one reads outdated.
-        install(&paths, Agent::ClaudeCode).unwrap();
-        let installed = status(&paths);
+        install_hex(&paths, Agent::ClaudeCode).unwrap();
+        let installed = hex_status(&paths);
         assert_eq!(installed[1].skill, SkillState::Current);
-        assert_eq!(std::fs::read(&installed[1].path).unwrap(), SKILL.as_bytes());
+        assert_eq!(
+            std::fs::read(&installed[1].path).unwrap(),
+            HEX_SKILL.as_bytes()
+        );
         std::fs::write(&installed[1].path, "an older skill").unwrap();
-        assert_eq!(status(&paths)[1].skill, SkillState::Outdated);
+        assert_eq!(hex_status(&paths)[1].skill, SkillState::Outdated);
     }
 
     #[test]
-    fn the_shared_folder_alone_does_not_show_codex() {
-        let temp = TempDir::new("agents-only");
+    fn installing_creates_the_folders_writes_the_skill_and_leaves_other_files() {
+        let temp = TempDir::new("install");
         let home = temp.path().join("home");
-        std::fs::create_dir_all(home.join(".agents")).unwrap();
         let paths = Paths {
-            home,
+            home: home.clone(),
             ..Paths::default()
         };
-        let statuses = status(&paths);
-        assert!(!statuses[2].found, "~/.agents alone is not a Codex install");
-        assert_eq!(statuses[2].skill, SkillState::Missing);
+        let folder = home.join(".agents/skills/hex");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("NOTES.md"), "mine").unwrap();
+
+        let path = install_hex(&paths, Agent::Codex).unwrap();
+        assert_eq!(path, folder.join("SKILL.md"));
+        assert_eq!(std::fs::read(&path).unwrap(), HEX_SKILL.as_bytes());
+        assert_eq!(
+            std::fs::read_to_string(folder.join("NOTES.md")).unwrap(),
+            "mine"
+        );
+        // The staging file is gone; only the skill and the notes remain.
+        let names: Vec<_> = std::fs::read_dir(&folder)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        assert_eq!(names.len(), 2, "{names:?}");
+    }
+
+    #[test]
+    fn installing_updates_an_outdated_skill() {
+        let temp = TempDir::new("outdated");
+        let home = temp.path().join("home");
+        let paths = Paths {
+            home: home.clone(),
+            ..Paths::default()
+        };
+        install_hex(&paths, Agent::OpenCode).unwrap();
+        std::fs::write(paths.hex_skill_path(Agent::OpenCode), "old").unwrap();
+        assert_eq!(hex_status(&paths)[0].skill, SkillState::Outdated);
+        install_hex(&paths, Agent::OpenCode).unwrap();
+        assert_eq!(hex_status(&paths)[0].skill, SkillState::Current);
+    }
+
+    #[test]
+    fn a_shared_skill_counts_once_for_codex_and_pi() {
+        let temp = TempDir::new("shared");
+        let home = temp.path().join("home");
+        std::fs::create_dir_all(home.join(".codex")).unwrap();
+        std::fs::create_dir_all(home.join(".pi")).unwrap();
+        let paths = Paths {
+            home: home.clone(),
+            ..Paths::default()
+        };
+        // npx skills wrote the shared copy: both agents read it and neither
+        // is checked for a second copy.
+        let shared = paths.shared(HEX);
+        write_file(&shared, HEX_SKILL);
+        let statuses = hex_status(&paths);
+        assert_eq!(statuses[2].skill, SkillState::Current);
+        assert_eq!(statuses[2].path, shared);
+        assert_eq!(statuses[3].skill, SkillState::Current);
+        assert_eq!(statuses[3].path, shared);
+
+        // An outdated shared copy is the one Pi's install updates.
+        std::fs::write(&shared, "old").unwrap();
+        assert_eq!(hex_status(&paths)[3].skill, SkillState::Outdated);
+        install_hex(&paths, Agent::Pi).unwrap();
+        assert_eq!(std::fs::read(&shared).unwrap(), HEX_SKILL.as_bytes());
+        assert!(
+            !home.join(".pi/agent/skills/hex/SKILL.md").exists(),
+            "no second copy is written"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_symlinked_skill_or_folder_is_managed_elsewhere() {
+        let temp = TempDir::new("linked");
+        let home = temp.path().join("home");
+        let outside = temp.path().join("outside");
+        std::fs::create_dir_all(home.join(".claude/skills")).unwrap();
+        write_file(&outside.join("hex/SKILL.md"), "an older skill");
+        std::os::unix::fs::symlink(outside.join("hex"), home.join(".claude/skills/hex")).unwrap();
+        let paths = Paths {
+            home: home.clone(),
+            ..Paths::default()
+        };
+        let statuses = hex_status(&paths);
+        assert!(statuses[1].linked, "the folder is a symlink");
+        assert_eq!(statuses[1].skill, SkillState::Outdated);
+        install_hex(&paths, Agent::ClaudeCode).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(outside.join("hex/SKILL.md")).unwrap(),
+            "an older skill",
+            "nothing was written through the link"
+        );
     }
 
     #[test]
@@ -834,129 +876,42 @@ mod tests {
             pi_agent: Some(pi.clone()),
         };
         assert_eq!(
-            paths.skill_path(Agent::ClaudeCode),
-            claude.join("skills/hex-annotate/SKILL.md")
+            paths.hex_skill_path(Agent::ClaudeCode),
+            claude.join("skills/hex/SKILL.md")
         );
         assert_eq!(
-            paths.skill_path(Agent::Codex),
-            paths.shared_skill(),
+            paths.hex_skill_path(Agent::Codex),
+            paths.shared(HEX),
             "Codex always reads the shared copy"
         );
         assert_eq!(
-            paths.skill_path(Agent::OpenCode),
-            config.join("opencode/skills/hex-annotate/SKILL.md")
+            paths.hex_skill_path(Agent::OpenCode),
+            config.join("opencode/skills/hex/SKILL.md")
         );
         assert_eq!(
-            paths.skill_path(Agent::Pi),
-            pi.join("skills/hex-annotate/SKILL.md")
+            paths.hex_skill_path(Agent::Pi),
+            pi.join("skills/hex/SKILL.md")
         );
-        let found: Vec<_> = status(&paths).into_iter().map(|s| s.found).collect();
+        let found: Vec<_> = hex_status(&paths).into_iter().map(|s| s.found).collect();
         assert_eq!(found, [true, true, true, true]);
     }
 
     #[test]
-    fn a_shared_skill_counts_once_for_codex_and_pi() {
-        let temp = TempDir::new("shared");
+    fn the_shared_folder_alone_does_not_show_codex() {
+        let temp = TempDir::new("agents-only");
         let home = temp.path().join("home");
-        std::fs::create_dir_all(home.join(".codex")).unwrap();
-        std::fs::create_dir_all(home.join(".pi")).unwrap();
+        std::fs::create_dir_all(home.join(".agents")).unwrap();
         let paths = Paths {
-            home: home.clone(),
+            home,
             ..Paths::default()
         };
-        // npx skills wrote the shared copy: both agents read it and neither
-        // is checked for a second copy.
-        let shared = paths.shared_skill();
-        write_file(&shared, SKILL);
-        let statuses = status(&paths);
-        assert_eq!(statuses[2].skill, SkillState::Current);
-        assert_eq!(statuses[2].path, shared);
-        assert_eq!(statuses[3].skill, SkillState::Current);
-        assert_eq!(statuses[3].path, shared);
-
-        // An outdated shared copy is the one Pi's install updates.
-        std::fs::write(&shared, "old").unwrap();
-        assert_eq!(status(&paths)[3].skill, SkillState::Outdated);
-        install(&paths, Agent::Pi).unwrap();
-        assert_eq!(std::fs::read(&shared).unwrap(), SKILL.as_bytes());
-        assert!(
-            !home.join(".pi/agent/skills/hex-annotate/SKILL.md").exists(),
-            "no second copy is written"
-        );
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn a_symlinked_skill_or_folder_is_managed_elsewhere() {
-        let temp = TempDir::new("linked");
-        let home = temp.path().join("home");
-        let outside = temp.path().join("outside");
-        std::fs::create_dir_all(home.join(".claude/skills")).unwrap();
-        write_file(&outside.join("hex-annotate/SKILL.md"), "an older skill");
-        std::os::unix::fs::symlink(
-            outside.join("hex-annotate"),
-            home.join(".claude/skills/hex-annotate"),
-        )
-        .unwrap();
-        let paths = Paths {
-            home: home.clone(),
-            ..Paths::default()
-        };
-        let statuses = status(&paths);
-        assert!(statuses[1].linked, "the folder is a symlink");
-        assert_eq!(statuses[1].skill, SkillState::Outdated);
-        install(&paths, Agent::ClaudeCode).unwrap();
-        assert_eq!(
-            std::fs::read_to_string(outside.join("hex-annotate/SKILL.md")).unwrap(),
-            "an older skill",
-            "nothing was written through the link"
-        );
+        let statuses = hex_status(&paths);
+        assert!(!statuses[2].found, "~/.agents alone is not a Codex install");
+        assert_eq!(statuses[2].skill, SkillState::Missing);
     }
 
     #[test]
-    fn installing_creates_the_folders_writes_the_skill_and_leaves_other_files() {
-        let temp = TempDir::new("install");
-        let home = temp.path().join("home");
-        let paths = Paths {
-            home: home.clone(),
-            ..Paths::default()
-        };
-        let folder = home.join(".agents/skills/hex-annotate");
-        std::fs::create_dir_all(&folder).unwrap();
-        std::fs::write(folder.join("NOTES.md"), "mine").unwrap();
-
-        let path = install(&paths, Agent::Codex).unwrap();
-        assert_eq!(path, folder.join("SKILL.md"));
-        assert_eq!(std::fs::read(&path).unwrap(), SKILL.as_bytes());
-        assert_eq!(
-            std::fs::read_to_string(folder.join("NOTES.md")).unwrap(),
-            "mine"
-        );
-        // The staging file is gone; only the skill and the notes remain.
-        let names: Vec<_> = std::fs::read_dir(&folder)
-            .unwrap()
-            .map(|entry| entry.unwrap().file_name())
-            .collect();
-        assert_eq!(names.len(), 2, "{names:?}");
-    }
-
-    #[test]
-    fn installing_updates_an_outdated_skill() {
-        let temp = TempDir::new("outdated");
-        let home = temp.path().join("home");
-        let paths = Paths {
-            home: home.clone(),
-            ..Paths::default()
-        };
-        install(&paths, Agent::OpenCode).unwrap();
-        std::fs::write(paths.skill_path(Agent::OpenCode), "old").unwrap();
-        assert_eq!(status(&paths)[0].skill, SkillState::Outdated);
-        install(&paths, Agent::OpenCode).unwrap();
-        assert_eq!(status(&paths)[0].skill, SkillState::Current);
-    }
-
-    #[test]
-    fn the_general_hex_skill_is_the_site_s_guide_and_installs_beside_hex_annotate() {
+    fn the_hex_skill_is_the_site_s_guide_and_installs_for_an_agent() {
         assert!(
             HEX_SKILL
                 .replace("\r\n", "\n")
@@ -971,7 +926,6 @@ mod tests {
             include_str!("../site/public/skill.md").replace("\r\n", "\n"),
             "skills/hex/SKILL.md and site/public/skill.md must stay identical"
         );
-        assert_ne!(HEX_SKILL, SKILL);
         let temp = TempDir::new("hex-skill");
         let home = temp.path().join("home");
         std::fs::create_dir_all(home.join(".claude")).unwrap();
@@ -985,12 +939,6 @@ mod tests {
         assert_eq!(path, home.join(".claude/skills/hex/SKILL.md"));
         assert_eq!(std::fs::read(&path).unwrap(), HEX_SKILL.as_bytes());
         assert_eq!(hex_status(&paths)[1].skill, SkillState::Current);
-        // Each skill is read on its own: hex-annotate is still missing, and
-        // installing it leaves hex alone.
-        assert_eq!(status(&paths)[1].skill, SkillState::Missing);
-        install(&paths, Agent::ClaudeCode).unwrap();
-        assert_eq!(status(&paths)[1].skill, SkillState::Current);
-        assert_eq!(std::fs::read(&path).unwrap(), HEX_SKILL.as_bytes());
 
         // An edited or older copy reads outdated, and installing replaces it.
         std::fs::write(&path, "an older skill").unwrap();

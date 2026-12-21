@@ -46,12 +46,6 @@ const fn code(kind: PermissionKind) -> i32 {
 
 pub(crate) fn show(kind: PermissionKind) {
     clear_legacy_entries_async(kind);
-    if kind == PermissionKind::ScreenRecording {
-        // The guide's own preflight keeps the answer it read at launch;
-        // the watched read is the one that sees the grant, so start it
-        // fresh as the guide opens.
-        crate::capture_host::invalidate_screen_access();
-    }
     if MainThreadMarker::new().is_some() {
         unsafe { hex_show_permission_guide(code(kind)) };
     }
@@ -72,8 +66,10 @@ pub(crate) fn close(kind: PermissionKind) {
 
 /// Whether a Screen Recording guide has nothing left to ask: the watched
 /// read saw the grant (usable now or after a restart).
-pub(crate) fn screen_recording_answered(access: crate::capture_host::ScreenAccess) -> bool {
-    access != crate::capture_host::ScreenAccess::Off
+pub(crate) fn screen_recording_answered(
+    access: crate::desktop::screen_access::ScreenAccess,
+) -> bool {
+    access != crate::desktop::screen_access::ScreenAccess::Off
 }
 
 /// What System Settings calls the list: macOS 27 renamed Accessibility, and
@@ -275,16 +271,6 @@ pub(crate) fn reset_and_reopen_async(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::capture_host::ScreenAccess;
-
-    /// A grant Hex can use now, or one it can use only after a restart, both
-    /// answer the Screen Recording guide; only an Off read leaves it up.
-    #[test]
-    fn a_screen_recording_grant_in_either_form_dismisses_the_guide() {
-        assert!(!screen_recording_answered(ScreenAccess::Off));
-        assert!(screen_recording_answered(ScreenAccess::NeedsRestart));
-        assert!(screen_recording_answered(ScreenAccess::Allowed));
-    }
 
     /// Only macOS 27.3's renamed Accessibility list lost the dropped tile;
     /// the Microphone list never took one, and the other lists still do.

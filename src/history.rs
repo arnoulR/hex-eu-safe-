@@ -17,9 +17,6 @@ use std::time::{Duration, SystemTime};
 
 use serde::{Deserialize, Serialize};
 
-#[cfg(hex_capture)]
-pub mod annotations;
-pub mod captures;
 mod deferred;
 #[cfg(target_os = "macos")]
 pub(crate) mod paste_source;
@@ -27,8 +24,6 @@ mod persistence;
 pub mod playback;
 pub mod recordings;
 pub mod stats;
-#[cfg(all(target_os = "macos", hex_capture))]
-pub(crate) mod timeline;
 pub mod usage;
 pub mod versions;
 mod worker;
@@ -301,8 +296,6 @@ pub fn read_snapshot(path: &std::path::Path) -> io::Result<Vec<HistoryEntry>> {
 
 /// Owner-only bounded history store. Entries are held oldest-first.
 pub struct HistoryStore {
-    #[cfg(all(target_os = "macos", hex_capture))]
-    cancel_generation: u64,
     #[cfg(target_os = "macos")]
     recovery: Option<paste_source::Recovery>,
     path: PathBuf,
@@ -344,8 +337,6 @@ fn file_state(path: &std::path::Path) -> Option<(SystemTime, u64)> {
 impl HistoryStore {
     pub(super) fn empty(path: PathBuf, retention: HistoryRetention) -> Self {
         Self {
-            #[cfg(all(target_os = "macos", hex_capture))]
-            cancel_generation: 0,
             #[cfg(target_os = "macos")]
             recovery: None,
             recordings: recordings::directory(&path),
@@ -747,10 +738,6 @@ impl HistoryStore {
     /// Delete every entry, and the Labs › Dictation stats rollup with them. A
     /// failed save keeps the entries, so the clear can be retried.
     pub fn clear(&mut self) -> io::Result<()> {
-        #[cfg(all(target_os = "macos", hex_capture))]
-        {
-            self.cancel_generation += 1;
-        }
         #[cfg(target_os = "macos")]
         {
             self.recovery = None;
@@ -779,10 +766,6 @@ impl HistoryStore {
             return Ok(());
         }
         self.retention = retention;
-        #[cfg(all(target_os = "macos", hex_capture))]
-        {
-            self.cancel_generation += 1;
-        }
         #[cfg(target_os = "macos")]
         if retention.is_off() {
             self.recovery = None;

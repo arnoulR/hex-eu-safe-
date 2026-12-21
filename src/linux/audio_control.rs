@@ -26,7 +26,7 @@ const DBUS_TIMEOUT: Duration = Duration::from_millis(500);
 const RESTORE_GRACE: Duration = Duration::from_millis(300);
 
 /// One shared worker thread owns every held Linux audio/sleep effect so
-/// overlapping sessions (dictation + Annotate capture) compose cleanly and
+/// overlapping sessions (dictation and meetings) compose cleanly and
 /// never double-duck or restore prematurely.
 fn shared_worker() -> Option<Sender<SessionRequest>> {
     static WORKER: OnceLock<Option<Sender<SessionRequest>>> = OnceLock::new();

@@ -52,15 +52,7 @@ const EVENT_LEFT_MOUSE_DRAGGED: u32 = 6;
 const EVENT_RIGHT_MOUSE_DRAGGED: u32 = 7;
 const EVENT_OTHER_MOUSE_DRAGGED: u32 = 27;
 const MOUSE_EVENT_BUTTON_NUMBER: u32 = 3;
-#[cfg(hex_capture)]
-const EVENT_MOUSE_MOVED: u32 = 5;
-#[cfg(hex_capture)]
-const EVENT_SCROLL_WHEEL: u32 = 22;
 const KEYBOARD_EVENT_AUTOREPEAT: u32 = 8;
-#[cfg(hex_capture)]
-const SCROLL_WHEEL_DELTA_AXIS_1: u32 = 11;
-#[cfg(hex_capture)]
-const SCROLL_WHEEL_DELTA_AXIS_2: u32 = 12;
 const EVENT_TAP_DISABLED_BY_TIMEOUT: u32 = u32::MAX - 1;
 const EVENT_TAP_DISABLED_BY_USER_INPUT: u32 = u32::MAX;
 const KEYBOARD_EVENT_KEYCODE: u32 = 9;
@@ -113,13 +105,6 @@ unsafe extern "C" {
     fn CGEventGetTimestamp(event: EventRef) -> u64;
     fn CGEventGetIntegerValueField(event: EventRef, field: u32) -> i64;
     fn CGEventGetLocation(event: EventRef) -> CgPoint;
-    #[cfg(hex_capture)]
-    fn CGEventKeyboardGetUnicodeString(
-        event: EventRef,
-        max_length: usize,
-        actual_length: *mut usize,
-        buffer: *mut u16,
-    );
 }
 
 #[repr(C)]
@@ -737,8 +722,6 @@ unsafe extern "C" fn event_callback(
         reenable_disabled_taps(context, event_type, "session");
         // A middle-button or screenshot release may have gone missing with the tap.
         crate::middle_mouse_dictation::reset();
-        #[cfg(hex_capture)]
-        crate::screenshots::reset_tap();
         send_input(context, InputEvent::TapDisabled, CaptureInstant::ZERO);
         return event;
     }
@@ -798,43 +781,9 @@ unsafe extern "C" fn event_callback(
             crate::caps_lock_dictation::alpha_shift(shift, at);
         }
     }
-    #[cfg(hex_capture)]
-    let screenshot_swallows = match screenshot_tap(event_type, event) {
-        crate::screenshots::Take::No => false,
-        crate::screenshots::Take::Only => return ptr::null_mut(),
-        crate::screenshots::Take::AfterListener => true,
-    };
-    #[cfg(hex_capture)]
-    let list_swallows = screenshot_swallows
-        || match list_tap(event_type, event) {
-            ListSwallow::No => false,
-            ListSwallow::Only => return ptr::null_mut(),
-            ListSwallow::AfterListener => true,
-        };
-    #[cfg(not(hex_capture))]
     let list_swallows = false;
-    #[cfg(hex_capture)]
-    let capture_key = if crate::capture_host::wants_input() {
-        match report_capture_input(event_type, event) {
-            CaptureTap::Only => return event,
-            CaptureTap::Shared => None,
-            CaptureTap::Key(key) => Some(key),
-        }
-    } else {
-        None
-    };
     // A press anywhere while the list or suggestions are open may fold it; the click still
     // goes to the app and to the listener as chord evidence.
-    #[cfg(hex_capture)]
-    if matches!(
-        event_type,
-        EVENT_LEFT_MOUSE_DOWN | EVENT_RIGHT_MOUSE_DOWN | EVENT_OTHER_MOUSE_DOWN
-    ) && (crate::capture_host::list_open()
-        || crate::capture_host::suggesting()
-        || crate::capture_host::popover_open())
-    {
-        crate::capture_host::capsule_key(crate::capture_host::CapsuleKey::Press);
-    }
     if matches!(
         event_type,
         EVENT_LEFT_MOUSE_DRAGGED | EVENT_RIGHT_MOUSE_DRAGGED | EVENT_OTHER_MOUSE_DRAGGED
@@ -947,334 +896,10 @@ unsafe extern "C" fn event_callback(
     let suppress = suppression.process_all(input, hotkeys, delivered, policy.takes_escape());
     context.activity.observe(input, suppress);
     // A key Hex consumed (its shortcuts, Escape) was never the app's chord.
-    #[cfg(hex_capture)]
-    if let Some(key) = capture_key
-        && !suppress
-        && !list_swallows
-    {
-        crate::capture_host::report_input(capture_at, key);
-    }
     if suppress || list_swallows {
         ptr::null_mut()
     } else {
         event
-    }
-}
-
-/// What the session tap does with a key while the capture capsule's list
-/// is open (`capture_host::list_open`).
-#[cfg(hex_capture)]
-enum ListSwallow {
-    /// Not the list's.
-    No,
-    /// The list's Escape: kept from the app and from the listener, so it
-    /// cancels nothing else.
-    Only,
-    /// The list's, or the release of a key it took: kept from the app, but
-    /// the listener still sees it, so a held ⌥ typing a character stays a
-    /// chord rather than a dictation.
-    AfterListener,
-}
-
-/// Whether the capsule's list or suggestions may take a key press: only
-/// while captures are on, something is open, and shortcuts are live (no
-/// binding is being recorded and Hex isn't paused). With captures turned
-/// off, a capsule left open takes nothing.
-#[cfg(hex_capture)]
-fn list_takes_keys(capture_on: bool, open: bool, suspended: bool) -> bool {
-    capture_on && open && !suspended
-}
-
-/// Hands Labs › Screenshots its keys (`screenshots::key`): its shortcut,
-/// and Escape and Space while its picker shows.
-#[cfg(hex_capture)]
-fn screenshot_tap(event_type: u32, event: EventRef) -> crate::screenshots::Take {
-    if event_type == EVENT_FLAGS_CHANGED {
-        // SAFETY: CoreGraphics supplied a valid flags-changed event.
-        let flags = crate::app_settings::normalized_modifier_flags(
-            unsafe { CGEventGetFlags(event) },
-            physical_keys::snapshot(),
-        );
-        crate::screenshots::modifiers(flags);
-        return crate::screenshots::Take::No;
-    }
-    if !matches!(event_type, EVENT_KEY_DOWN | EVENT_KEY_UP) {
-        return crate::screenshots::Take::No;
-    }
-    // SAFETY: CoreGraphics supplied a valid keyboard event.
-    let (code, repeat, raw_flags) = unsafe {
-        (
-            CGEventGetIntegerValueField(event, KEYBOARD_EVENT_KEYCODE) as u16,
-            CGEventGetIntegerValueField(event, KEYBOARD_EVENT_AUTOREPEAT) != 0,
-            CGEventGetFlags(event),
-        )
-    };
-    let flags =
-        crate::app_settings::normalized_modifier_flags(raw_flags, physical_keys::snapshot());
-    crate::screenshots::key(crate::screenshots::Key {
-        code,
-        down: event_type == EVENT_KEY_DOWN,
-        repeat,
-        flags,
-    })
-}
-
-/// Hands the open list its keys (`capture_host::list_key`) on the tap's
-/// thread; their releases stay with it even after it closes.
-#[cfg(hex_capture)]
-/// What a key press types in the active layout.
-fn typed_text(event: EventRef) -> String {
-    let mut typed = [0u16; 8];
-    let mut length = 0usize;
-    // SAFETY: CoreGraphics supplied a valid event, and the buffer holds
-    // `typed.len()` UTF-16 units; it writes at most that many and reports
-    // how many in `length`.
-    unsafe { CGEventKeyboardGetUnicodeString(event, typed.len(), &mut length, typed.as_mut_ptr()) };
-    String::from_utf16_lossy(&typed[..length.min(typed.len())])
-}
-
-fn list_tap(event_type: u32, event: EventRef) -> ListSwallow {
-    use crate::capture_host::{CapsuleKey, ListTap, capsule_key, list_key, list_open, suggesting};
-    static TAKEN: Mutex<u128> = Mutex::new(0);
-    // Shift is followed always, so a release while nothing showed never
-    // leaves it stuck down; the list or suggestions hear each change.
-    static SHIFT: AtomicBool = AtomicBool::new(false);
-    if event_type == EVENT_FLAGS_CHANGED {
-        const SHIFT_MASK: u64 = 1 << 17;
-        // SAFETY: CoreGraphics supplied a valid event.
-        let down = unsafe { CGEventGetFlags(event) } & SHIFT_MASK != 0;
-        if SHIFT.swap(down, Ordering::Relaxed) != down
-            && list_takes_keys(
-                crate::app_settings::capture_on(),
-                list_open() || suggesting(),
-                crate::app_settings::shortcuts_suspended(),
-            )
-        {
-            capsule_key(CapsuleKey::Shift(down));
-        }
-        return ListSwallow::No;
-    }
-    if !matches!(event_type, EVENT_KEY_DOWN | EVENT_KEY_UP) {
-        return ListSwallow::No;
-    }
-    // SAFETY: CoreGraphics supplied a valid keyboard event.
-    let code = unsafe { CGEventGetIntegerValueField(event, KEYBOARD_EVENT_KEYCODE) } as u16;
-    let Some(bit) = 1u128.checked_shl(u32::from(code)) else {
-        return ListSwallow::No;
-    };
-    let mut taken = TAKEN.lock().unwrap_or_else(|error| error.into_inner());
-    if event_type == EVENT_KEY_UP {
-        let ours = *taken & bit != 0;
-        *taken &= !bit;
-        return if ours {
-            ListSwallow::AfterListener
-        } else {
-            ListSwallow::No
-        };
-    }
-    if *taken & bit != 0 {
-        if !crate::paste::browse::active()
-            && list_takes_keys(
-                crate::app_settings::capture_on(),
-                list_open(),
-                crate::app_settings::shortcuts_suspended(),
-            )
-        {
-            // SAFETY: CoreGraphics supplied a valid event.
-            let flags = unsafe { CGEventGetFlags(event) };
-            if let ListTap::Key(key) = list_key(code, flags, &typed_text(event))
-                && key.repeats_in_search()
-            {
-                drop(taken);
-                capsule_key(key);
-            }
-        }
-        return ListSwallow::Only;
-    }
-    if crate::paste::browse::active() && !crate::app_settings::shortcuts_suspended() {
-        use crate::paste::browse::{self, Key, KeyUse, Nav};
-        // SAFETY: CoreGraphics supplied a valid keyboard event.
-        let (flags, repeat) = unsafe {
-            (
-                CGEventGetFlags(event),
-                CGEventGetIntegerValueField(event, KEYBOARD_EVENT_AUTOREPEAT) != 0,
-            )
-        };
-        let bindings = crate::app_settings::runtime_hotkeys();
-        let paste_last = bindings.paste_last;
-        let trigger = paste_last.is_some_and(|key| key.matches_key_press(code, flags));
-        let other_shortcut = !trigger
-            && bindings
-                .all()
-                .iter()
-                .flatten()
-                .any(|key| key.matches_key_press(code, flags));
-        let typed = typed_text(event);
-        let key = Key {
-            code,
-            repeat,
-            trigger,
-            trigger_key: paste_last.is_some_and(|key| key.key_code == Some(code)),
-            other_shortcut,
-            copy: Key::copies(code, flags, &typed),
-            typed: Key::types(flags, &typed),
-        };
-        match browse::key_use(key, browse::open()) {
-            KeyUse::Nav(nav) if browse::nav(nav) => {
-                *taken |= bit;
-                return ListSwallow::Only;
-            }
-            KeyUse::Swallow => {
-                *taken |= bit;
-                return ListSwallow::Only;
-            }
-            KeyUse::Pass => {}
-            KeyUse::Nav(_) | KeyUse::Close => {
-                browse::nav(Nav::Cancel);
-            }
-        }
-    }
-    let suggesting = suggesting();
-    if !list_takes_keys(
-        crate::app_settings::capture_on(),
-        list_open() || suggesting,
-        crate::app_settings::shortcuts_suspended(),
-    ) {
-        return ListSwallow::No;
-    }
-    // SAFETY: CoreGraphics supplied a valid event.
-    let flags = unsafe { CGEventGetFlags(event) };
-    if crate::app_settings::runtime_hotkeys()
-        .all()
-        .iter()
-        .flatten()
-        .any(|hotkey| hotkey.matches_key_press(code, flags))
-    {
-        return ListSwallow::No;
-    }
-    let typed = typed_text(event);
-    match list_key(code, flags, &typed) {
-        // The suggestions take only what their keys say (the toast's Return
-        // and Tab, and text once the pointer moved onto them); the rest goes
-        // on (the capture shortcut reaches them through the listener).
-        ListTap::Key(key) if suggesting => {
-            *taken |= bit;
-            drop(taken);
-            if capsule_key(key) {
-                ListSwallow::AfterListener
-            } else {
-                *TAKEN.lock().unwrap_or_else(|error| error.into_inner()) &= !bit;
-                ListSwallow::No
-            }
-        }
-        _ if suggesting => ListSwallow::No,
-        ListTap::Pass => ListSwallow::No,
-        ListTap::Swallow => {
-            *taken |= bit;
-            ListSwallow::AfterListener
-        }
-        ListTap::Key(key) => {
-            *taken |= bit;
-            drop(taken);
-            let escape = key == CapsuleKey::Escape;
-            capsule_key(key);
-            if escape {
-                ListSwallow::Only
-            } else {
-                ListSwallow::AfterListener
-            }
-        }
-    }
-}
-
-/// What the session tap does with an event while a capture records.
-#[cfg(hex_capture)]
-enum CaptureTap {
-    /// Reported; only a capture wants it, so the listener never sees it.
-    Only,
-    /// Reported, and it goes on to the listener too (mouse downs, modifier
-    /// changes) or isn't a capture's (key ups, other buttons).
-    Shared,
-    /// A fresh key press: reported after suppression, only if it reaches
-    /// the app, and never while a shortcut is being recorded.
-    Key(crate::capture_host::Tapped),
-}
-
-/// Reports a pointer or modifier event to a recording capture
-/// (`capture_host::report_input`) and says what else happens to the event.
-#[cfg(hex_capture)]
-fn report_capture_input(event_type: u32, event: EventRef) -> CaptureTap {
-    use crate::capture_host::{Tapped, modifiers, report_input};
-    use scrawl_capture::hosted_input::HostInput;
-    // SAFETY: CoreGraphics supplied a valid event to this callback.
-    let at = CaptureInstant::from_nanos(unsafe { CGEventGetTimestamp(event) });
-    // SAFETY: CoreGraphics supplied a valid event.
-    let flags = unsafe { CGEventGetFlags(event) };
-    // SAFETY: CoreGraphics supplied a valid event; every event has a location.
-    let CgPoint { x, y } = unsafe { CGEventGetLocation(event) };
-    let held = modifiers(flags);
-    let (input, capture_only) = match event_type {
-        EVENT_LEFT_MOUSE_DOWN
-        | EVENT_RIGHT_MOUSE_DOWN
-        | EVENT_LEFT_MOUSE_UP
-        | EVENT_RIGHT_MOUSE_UP => (
-            Tapped::Pointer(HostInput::Button {
-                down: matches!(event_type, EVENT_LEFT_MOUSE_DOWN | EVENT_RIGHT_MOUSE_DOWN),
-                right: matches!(event_type, EVENT_RIGHT_MOUSE_DOWN | EVENT_RIGHT_MOUSE_UP),
-                x,
-                y,
-                modifiers: held,
-            }),
-            !matches!(event_type, EVENT_LEFT_MOUSE_DOWN | EVENT_RIGHT_MOUSE_DOWN),
-        ),
-        EVENT_MOUSE_MOVED
-        | EVENT_LEFT_MOUSE_DRAGGED
-        | EVENT_RIGHT_MOUSE_DRAGGED
-        | EVENT_OTHER_MOUSE_DRAGGED => (
-            Tapped::Pointer(HostInput::Moved {
-                x,
-                y,
-                modifiers: held,
-            }),
-            true,
-        ),
-        EVENT_SCROLL_WHEEL => (
-            Tapped::Pointer(HostInput::Scroll {
-                x,
-                y,
-                // SAFETY: CoreGraphics supplied a valid scroll event.
-                dx: unsafe { CGEventGetIntegerValueField(event, SCROLL_WHEEL_DELTA_AXIS_2) } as f64,
-                // SAFETY: CoreGraphics supplied a valid scroll event.
-                dy: unsafe { CGEventGetIntegerValueField(event, SCROLL_WHEEL_DELTA_AXIS_1) } as f64,
-            }),
-            true,
-        ),
-        EVENT_FLAGS_CHANGED => (
-            Tapped::Pointer(HostInput::ModifiersChanged {
-                x,
-                y,
-                modifiers: held,
-            }),
-            false,
-        ),
-        // SAFETY: CoreGraphics supplied a valid keyboard event.
-        EVENT_KEY_DOWN
-            if unsafe { CGEventGetIntegerValueField(event, KEYBOARD_EVENT_AUTOREPEAT) } == 0 =>
-        {
-            return CaptureTap::Key(Tapped::Key {
-                // SAFETY: CoreGraphics supplied a valid keyboard event.
-                code: unsafe { CGEventGetIntegerValueField(event, KEYBOARD_EVENT_KEYCODE) as u16 },
-                flags,
-            });
-        }
-        EVENT_OTHER_MOUSE_DOWN | EVENT_KEY_DOWN | EVENT_KEY_UP => return CaptureTap::Shared,
-        _ => return CaptureTap::Only,
-    };
-    report_input(at, input);
-    if capture_only {
-        CaptureTap::Only
-    } else {
-        CaptureTap::Shared
     }
 }
 

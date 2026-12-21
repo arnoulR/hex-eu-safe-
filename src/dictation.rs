@@ -518,17 +518,6 @@ impl DictationClip {
     pub fn into_transcription_samples(self) -> Vec<f32> {
         self.samples
     }
-
-    /// A cancel keeps neither warm pre-roll nor a live stream that may have
-    /// heard beyond the physical key event. Never hand it to normal output.
-    #[cfg(all(target_os = "macos", hex_capture))]
-    fn into_cancel_samples(mut self) -> Vec<f32> {
-        self.samples
-            .truncate(self.samples.len().saturating_sub(self.tail_samples));
-        self.samples
-            .drain(..self.press_samples.min(self.samples.len()));
-        self.samples
-    }
 }
 
 /// The level gate over one release: the fixed cutoff is met outright, or the
@@ -1410,7 +1399,8 @@ impl DictationCapture {
         // only when it would have shown live words, why there is none.
         if recording.stream.is_none()
             && !recording.stream_refusal_logged
-            && (crate::labs::live_text() || crate::dictation::live_text::demanded())
+            && (crate::app_settings::indicator_live_text()
+                || crate::dictation::live_text::demanded())
         {
             recording.stream_refusal_logged = true;
             tracing::info!(
@@ -1424,7 +1414,8 @@ impl DictationCapture {
             recording.pause_chunks = engine.begin_pause_chunks().map(Box::new);
         }
         recording.show_live_text = recording.stream.is_some()
-            && (crate::labs::live_text() || crate::dictation::live_text::board_demanded());
+            && (crate::app_settings::indicator_live_text()
+                || crate::dictation::live_text::board_demanded());
         recording.feed_stream();
     }
 

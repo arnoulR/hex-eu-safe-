@@ -82,8 +82,6 @@ const PANES: &[(&str, Pane)] = &[
     ("history", Pane::History),
     ("statistics", Pane::Statistics),
     ("meetings", Pane::Meetings),
-    #[cfg(all(target_os = "macos", hex_capture))]
-    ("screenshots", Pane::Screenshots),
     ("voice-filter", Pane::VoiceFilter),
 ];
 

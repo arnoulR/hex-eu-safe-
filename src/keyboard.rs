@@ -259,27 +259,6 @@ fn with_layout<T>(read: impl FnOnce(*const u8) -> T) -> Option<T> {
     Some(read(layout))
 }
 
-/// The character `code` types with Command held on the active layout, read
-/// from the published snapshot only (never TIS): a capture's key log names
-/// keys with it.
-#[cfg(hex_capture)]
-pub fn command_character(code: u16) -> Option<char> {
-    let codes = KEY_CODES.get()?;
-    codes
-        .command
-        .iter()
-        .chain(&codes.plain)
-        .find(|(_, key_code)| **key_code == code)
-        .map(|(character, _)| *character)
-}
-
-/// Whether `code` is the key for `character` on the active layout's Command
-/// layer, read from the published snapshot only (never TIS).
-#[cfg(hex_capture)]
-pub fn is_command_char(code: u16, character: char) -> Option<bool> {
-    Some(KEY_CODES.get()?.key_code(character, true) == Some(code))
-}
-
 /// GUI startup must build this snapshot on the main thread before starting
 /// workers; [`refresh_layout`] rebuilds it there when the selected input
 /// source changes. Lookups, including misses, never re-enter TIS/TSM from a
@@ -383,7 +362,7 @@ fn collect_key_codes(entries: impl IntoIterator<Item = (char, u16)>) -> HashMap<
 }
 
 /// ⌘ plus `character`, paced for any app, remote clients included.
-#[cfg_attr(not(hex_capture), allow(dead_code))]
+#[allow(dead_code)]
 pub fn post_command(character: char) -> Result<()> {
     post_command_paced(character, SHORTCUT_EVENT_GAP)
 }

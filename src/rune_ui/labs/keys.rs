@@ -5,14 +5,9 @@ use super::Lab;
 use crate::labs::Feature;
 
 pub(super) fn row_key(lab: super::Lab) -> &'static str {
-    let feature = match lab {
-        Lab::Feature(feature) => feature,
-        #[cfg(hex_capture)]
-        Lab::Annotate => return "lab-annotate",
-    };
+    let Lab::Feature(feature) = lab;
     match feature {
         Feature::VoiceFilter => "lab-voice-filter",
-        Feature::LiveText => "lab-live-text",
         Feature::FasterLiveText => "lab-faster-live-text",
         Feature::LiveTyping => "lab-live-typing",
         Feature::CompositorShortcuts => "lab-compositor-shortcuts",
@@ -73,18 +68,6 @@ pub(super) fn row_key(lab: super::Lab) -> &'static str {
         Feature::TypedText => "lab-typed-text",
         Feature::NotchIndicator => "lab-notch-indicator",
         Feature::GnomeMeetingCapsules => "lab-gnome-meeting-capsules",
-        Feature::GnomeAnnotate => "lab-gnome-annotate",
-        Feature::AnnotatePointerScreen => "lab-annotate-pointer-screen",
-        Feature::Screenshots => "lab-screenshots",
-        Feature::ScreenRecording => "lab-screen-recording",
-        Feature::AnnotateReplay => "lab-annotate-replay",
-        Feature::CopyCaptureZip => "lab-copy-capture-zip",
-        Feature::AnnotateAgentTools => "lab-annotate-agent-tools",
-        Feature::AnnotateAgentInstall => "lab-annotate-agent-install",
-        Feature::AnnotateShortcutPastes => "lab-annotate-shortcut-pastes",
-        Feature::AnnotateLastSession => "lab-annotate-last-session",
-        Feature::AnnotateRepeatSend => "lab-annotate-repeat-send",
-        Feature::AnnotateArrowSuggestions => "lab-annotate-arrow-suggestions",
         Feature::OpenCodeInWsl => "lab-opencode-in-wsl",
         Feature::YoloMode => "lab-yolo-mode",
         Feature::ApiProcessing => "lab-api-processing",
@@ -111,13 +94,11 @@ pub(super) fn row_key(lab: super::Lab) -> &'static str {
         Feature::MeetingMicrophoneMute => "lab-meeting-microphone-mute",
         Feature::MeetingAudioSource => "lab-meeting-audio-source",
         Feature::MiddleMouseDictation => "lab-middle-mouse-dictation",
-        Feature::ScreenshotAutoClose => "lab-screenshot-auto-close",
         Feature::HideMeetingMenuBarTimer => "lab-hide-meeting-menu-bar-timer",
         Feature::DictationMenu => "lab-dictation-menu",
         Feature::LiquidGlassHud => "lab-liquid-glass-hud",
         Feature::VoiceRemote => "lab-voice-remote",
         Feature::MeetingShortcut => "lab-meeting-shortcut",
-        Feature::UnifiedCapture => "lab-unified-capture",
         Feature::ClassicIndicator => "lab-classic-indicator",
         Feature::RiseAndFallSounds => "lab-rise-and-fall-sounds",
         Feature::MeetAppSpeakerNames => "lab-meet-app-speaker-names",

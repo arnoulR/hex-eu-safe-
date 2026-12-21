@@ -50,24 +50,5 @@ fn the_microphone_key_needs_its_labs_toggle() {
             assert_eq!(validate(&settings, target, binding), Ok(()), "{target:?}");
         }
     }
-    // The screenshot shortcuts never take it: a shot reads its keys at the
-    // annotated session, after Hex's session tap has already taken the press.
-    for target in [
-        ShortcutTarget::Screenshot,
-        ShortcutTarget::ScreenshotArea,
-        ShortcutTarget::ScreenshotWindow,
-        ShortcutTarget::ScreenshotScreen,
-        ShortcutTarget::ScreenshotHistory,
-        ShortcutTarget::ScreenshotRecord,
-        ShortcutTarget::ScreenshotText,
-    ] {
-        for binding in [&alone, &with_control] {
-            assert_eq!(
-                validate(&settings, target, binding),
-                Err(tr("Unsupported key")),
-                "{target:?}"
-            );
-        }
-    }
     assert_eq!(alone.keycaps(), ["Mic"]);
 }

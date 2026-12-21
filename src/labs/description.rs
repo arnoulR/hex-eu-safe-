@@ -11,9 +11,6 @@ impl Feature {
             Self::VoiceFilter => {
                 "A Hex Microphone other apps can pick, with live voice filters (its own pane)"
             }
-            Self::LiveText => {
-                "Show your words next to the small recording indicator (Dictation HUD) as you dictate, before the text is pasted"
-            }
             Self::FasterLiveText => {
                 "Show live words sooner, and paste the text from the same shorter lookahead, at a little more GPU work"
             }
@@ -162,21 +159,6 @@ impl Feature {
             Self::GnomeMeetingCapsules => {
                 "On GNOME, float the recording offer and the small recording indicator over your call, through XWayland while XWayland is running"
             }
-            Self::AnnotatePointerScreen => {
-                "On Wayland, a screen capture records the monitor the pointer is on, and each monitor keeps its own ScreenCast choice (Linux)"
-            }
-            Self::GnomeAnnotate => {
-                "On GNOME, show Annotate's recording controls and drawing over your screen, through XWayland while XWayland is running; Esc can't stop drawing there, so use the pen button or let go of a held Annotate key"
-            }
-            Self::Screenshots => {
-                "Open the capture toolbar with a shortcut (Control-Option-Command-1 by default in dev builds, Command-Shift-4 in stable builds) to take a screenshot of an area or a window: copied, saved, and shown in the corner"
-            }
-            Self::CopyCaptureZip => {
-                "A finished Annotate capture copies as one zip file, without the video or audio."
-            }
-            Self::AnnotateReplay => {
-                "Save the last 15 seconds of your screen with hex capture replay or capture.replay_hotkey; macOS shows the screen-recording dot the whole time it's on (macOS 27+)"
-            }
             Self::CapsLockDictation => {
                 "Press Caps Lock to start and stop dictation; its light shows when Hex records and writes the text"
             }
@@ -240,24 +222,6 @@ impl Feature {
             Self::VocabularyMenu => {
                 "Add a Vocabulary submenu to the menu bar, right under Speech Model: add a term or open the Vocabulary sheet, with the last five saved terms listed (macOS)"
             }
-            Self::AnnotateAgentTools => {
-                "Adds hex annotate zoom, inspect, frames, and skill so coding agents can read a capture closely"
-            }
-            Self::AnnotateAgentInstall => {
-                "Adds an Agents section to the Annotate pane: one checked row per coding agent writes the hex-annotate skill into its own skills folder, a row copies the npx skills add command, and on macOS the Command-line tool row links hex onto PATH (/opt/homebrew/bin, /usr/local/bin, else ~/.local/bin) without replacing a hex another program owns"
-            }
-            Self::AnnotateShortcutPastes => {
-                "While a finished capture's capsule shows Paste (no suggestion, no sessions, or OpenCode not running) and no list is open, the Annotate shortcut pastes the capture into the app in front as clicking Paste does; the next press records, and a capsule with a suggestion still opens the search (macOS)"
-            }
-            Self::AnnotateLastSession => {
-                "When you pick a session for a capture, Hex remembers it for that site, terminal folder, or app, and the next capture of the same one within a day lists that session first as a suggestion. Nothing is sent on its own, a saved rule still decides first, and Undo forgets the pick. The picks stay on this computer in Hex's data folder"
-            }
-            Self::AnnotateRepeatSend => {
-                "After you pick a session for a capture, the next capture of the same site, terminal folder, or app within five minutes is sent to that session when the Undo countdown ends, marked Same as last. Each send keeps the run going for another five minutes. Undo takes the capture back and ends the run, and a saved rule still decides first. The picks stay on this computer in Hex's data folder"
-            }
-            Self::AnnotateArrowSuggestions => {
-                "When a capture finishes and Hex has sessions to offer, the capsule opens with up to five of them, most likely first and the best one highlighted. Up and Down move the highlight, Return sends the capture there, Shift-Return also saves a rule, and Escape or a click elsewhere folds the list. While the list is open those keys go to Hex and not to the app in front; everything else you type still reaches the app (macOS)"
-            }
             Self::Signature => {
                 "Each normal dictation pastes with your signature on its own line at the end, and Paste Last and History keep the same text; not added to raw, printed, or API output"
             }
@@ -300,12 +264,6 @@ impl Feature {
             Self::MiddleMouseDictation => {
                 "Hold the middle mouse button for half a second to start a hands-free dictation and long-press again to finish; the dictation shortcut can finish it too, and a long press finishes a hands-free dictation the shortcut started. Clicks still reach the app, and Escape cancels a hands-free dictation and stays out of the app (macOS)"
             }
-            Self::ScreenRecording => {
-                "Record the screen with its own shortcut, audio and delivery settings, independent of Annotate and Screenshots (labs.screen_recording, macOS, Windows, Linux)"
-            }
-            Self::ScreenshotAutoClose => {
-                "With Screenshots on, each shot's or recording's card in the corner closes by itself once it has rested five seconds with the pointer off it, no note on it, and not open in the editor; moving the pointer onto a card holds it, and the count starts again when the pointer leaves. The file is already saved, and Restore Last Capture brings a closed card back. Off, cards stay until you close them (macOS)"
-            }
             Self::HideMeetingMenuBarTimer => {
                 "Show only Hex's recording icon in the menu bar while a meeting records, without the elapsed time beside it; the menu still shows the elapsed time (macOS)"
             }
@@ -313,16 +271,13 @@ impl Feature {
                 "Add Start Dictation to the menu bar, which reads Stop Dictation while a dictation records. It does what the dictation shortcut and hex dictation toggle do, into the app that was in front, with the same sounds and indicator (macOS)"
             }
             Self::LiquidGlassHud => {
-                "Give the dictation HUD and Hex's other floating panels (the meeting capsules, Annotate's capsule and session list, the Paste Last picker, the screenshot card, and the voice remote echo) one smoked Liquid Glass shell with a hairline edge. The HUD appears at once when recording starts, and a hover control locks a held dictation hands-free and finishes it once locked; processing stays stock (macOS)"
+                "Give the dictation HUD and Hex's other floating panels (the meeting capsules and the voice remote echo) one smoked Liquid Glass shell with a hairline edge. The HUD appears at once when recording starts, and a hover control locks a held dictation hands-free and finishes it once locked; processing stays stock (macOS)"
             }
             Self::VoiceRemote => {
                 "Run short standalone spoken commands such as \"scroll down\", \"scroll to bottom\", \"go to <session>\", and \"go back\" silently without touching the clipboard or moving the pointer, with a brief HUD echo (macOS, developer builds)"
             }
             Self::MeetingShortcut => {
                 "Start a meeting recording when idle, or stop and transcribe the active one, with a keyboard shortcut (meetings.hotkey)"
-            }
-            Self::UnifiedCapture => {
-                "With Screenshots on, the screenshot and record shortcuts open one picker with a bar under the menu bar: Screenshot or Record, and Area, Window, or Full screen. Nothing dims until you drag. Holding Shift alone closes the picker and starts an Annotate capture of the window under the pointer, drawing at once. Off, the picker and recording toolbar work as before (macOS)"
             }
             Self::MeetAppSpeakerNames => {
                 "With Speaker names on, a meeting recorded while Chrome, Edge or Brave holds the microphone reads the installed Google Meet app's own window (never a browser tab) through UI Automation every half second, and names remote speakers from who it marks as speaking, as Speaker names does for Slack huddles. Meet shows no account ids, so two remote people with the same name count as one. Off, no Meet window is read (Windows)"

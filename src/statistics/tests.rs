@@ -36,7 +36,7 @@ fn periods_weighted_speed_and_streaks() {
     assert_eq!((week.current_streak, week.longest_streak), (2, 2));
     assert!(!week.streak_at_risk);
     assert_eq!(week.wpm(), 100.);
-    assert_eq!(week.saved_minutes(DEFAULT_TYPING_WPM), 6.);
+    assert_eq!(week.saved_minutes(40.), 6.);
     assert_eq!(week.apps["Editor"].dictations, 4);
     assert_eq!(week.avg_words_per_dictation(), 100.);
     assert_eq!(week.avg_seconds_per_dictation(), 60.);
@@ -57,7 +57,7 @@ fn yesterday_keeps_streak_alive_and_empty_data_is_zero() {
     let later = Summary::new(&records, Period::Total, today + Days::new(1));
     assert_eq!(later.current_streak, 0);
     assert!(!later.streak_at_risk);
-    assert_eq!(s.saved_minutes(DEFAULT_TYPING_WPM), 0.);
+    assert_eq!(s.saved_minutes(40.), 0.);
     let empty = Summary::new(&[], Period::Total, today);
     assert_eq!(empty.wpm(), 0.);
     assert_eq!(empty.avg_words_per_dictation(), 0.);

@@ -333,7 +333,7 @@ mod tests {
             let mut rt = runtime(scene);
             assert_eq!(
                 labs::main_panes(&rt.state).len() + 2,
-                if cfg!(hex_capture) { 10 } else { 9 }
+                if false { 10 } else { 9 }
             );
             for language in crate::desktop::i18n::LANGUAGE_CHOICES
                 .iter()

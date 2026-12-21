@@ -423,9 +423,9 @@ mod tests {
         assert_eq!(stats.words_per_minute, Some(50));
         assert_eq!(stats.changed_by_output, 1);
         assert_eq!(stats.changed_percent(), Some(33));
-        // Six words at 40 wpm take nine seconds; six were recorded.
+        // Six words at 60 wpm take six seconds; six were recorded.
         assert_eq!(stats.typing_wpm, crate::app_settings::DEFAULT_TYPING_WPM);
-        assert_eq!(stats.time_saved_ms, 3_000);
+        assert_eq!(stats.time_saved_ms, 0);
         // Every entry's timestamp is just past midnight.
         assert_eq!(stats.hours[0], 3);
         assert_eq!(stats.busiest_hour, Some(0));
@@ -651,7 +651,8 @@ mod tests {
         assert_eq!(day["day"], -28);
         assert_eq!(day["dictations"], 0);
         assert_eq!(json["typing_wpm"], crate::app_settings::DEFAULT_TYPING_WPM);
-        assert_eq!(json["time_saved_ms"], 3_000);
+        // Two words at 60 wpm take two seconds; none were recorded.
+        assert_eq!(json["time_saved_ms"], 2_000);
         assert_eq!(json["hours"].as_array().map(Vec::len), Some(24));
         assert_eq!(json["busiest_hour"], 0);
         let time = &json["output_time"][0];

@@ -43,9 +43,6 @@ mod live {
                 keys: KeyPolicy::None,
                 display: DisplayTarget::UnderPointer,
                 level: OverlayLevel::AboveOverlays,
-                #[cfg(hex_capture)]
-                exclude_from_capture: !crate::capture_host::own_windows_recorded(),
-                #[cfg(not(hex_capture))]
                 exclude_from_capture: true,
                 ..Default::default()
             })
@@ -62,13 +59,6 @@ mod live {
                 true
             });
         let _ = PANEL.set(app.overlay(spec, Panel::default()));
-    }
-
-    #[cfg(hex_capture)]
-    pub(crate) fn show_in_recordings(shown: bool) {
-        if let Some(panel) = PANEL.get() {
-            panel.set_exclude_from_capture(!shown);
-        }
     }
 
     pub(crate) fn refresh() {

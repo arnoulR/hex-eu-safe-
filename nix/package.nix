@@ -118,9 +118,8 @@ rustPlatform.buildRustPackage (finalAttrs: {
       ../resources
       ../assets
       ../packaging
-      # The skills Hex embeds: hex-annotate, which the CLI reads into its
-      # instructions, and the general hex skill (skills/hex/SKILL.md), which
-      # src/agent_install.rs installs.
+      # The skills Hex embeds: the general hex skill (skills/hex/SKILL.md),
+      # which src/agent_install.rs installs.
       ../skills
       # The iOS cleaner's instructions and Core ML loader, compared by tests.
       ../ios/HEXMobile/TranscriptCleanup.swift

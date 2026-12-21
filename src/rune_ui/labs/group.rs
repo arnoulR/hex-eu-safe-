@@ -2,7 +2,7 @@
 
 use rune::Icon;
 
-use super::super::icons::{CAMERA, KEYBOARD, MIC, PASTE, ZAP};
+use super::super::icons::{KEYBOARD, MIC, PASTE, ZAP};
 use super::super::{Pane, Ui};
 use super::{Row, shown};
 use crate::desktop::i18n::tr;
@@ -50,7 +50,6 @@ pub(super) fn icon(group: Group) -> &'static Icon {
         Group::Output => &PASTE,
         Group::History => Pane::History.icon(),
         Group::Meetings => Pane::Meetings.icon(),
-        Group::Annotate => &CAMERA,
         Group::Shortcuts => &KEYBOARD,
         Group::Models => &ZAP,
     }

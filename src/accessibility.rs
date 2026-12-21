@@ -127,7 +127,6 @@ pub fn focused_document_names(pid: i32) -> Vec<String> {
 /// field of the same app, even when that field changed without any user
 /// input. The one content read is [`Self::field_text`], for Labs › Learn
 /// from corrections, from exactly the field this identity names.
-#[cfg(hex_capture)]
 pub(crate) struct PasteFocus {
     application: CfObject,
     window: CfObject,
@@ -137,16 +136,13 @@ pub(crate) struct PasteFocus {
 // SAFETY: these three immutable Core Foundation references are owned by
 // one target token. Moving it transfers ownership to the output worker;
 // no AppKit object or thread-affine UI state is used, and it isn't Sync.
-#[cfg(hex_capture)]
 unsafe impl Send for PasteFocus {}
 
 /// Longest field text Labs › Learn from corrections reads, in UTF-16 units.
 /// A longer field is a document, not a correction, so it is skipped rather
 /// than truncated.
-#[cfg(hex_capture)]
 const MAX_FIELD_CHARS: usize = 20_000;
 
-#[cfg(hex_capture)]
 impl PasteFocus {
     pub(crate) fn capture(pid: i32) -> Option<Self> {
         let application = foreign_application(pid)?;
@@ -480,12 +476,6 @@ pub fn browser_pages(pid: i32) -> crate::dictation::browser_page::BrowserPages {
         pages.urls.insert(0, url);
     }
     pages
-}
-
-/// The likeliest page URL a browser process shows, read in-process (`AXURL`) without
-/// AppleScript or its Automation prompt (#831). The focused page first, else the main window's.
-pub fn browser_url(pid: i32) -> Option<String> {
-    browser_pages(pid).urls.into_iter().next()
 }
 
 /// Every page a browser and its installed web apps show (`browser_pages`

@@ -1,7 +1,6 @@
 //! The dictation HUD in the overlay dock (`desktop::overlay_dock`). It ranks
-//! last: on its edge of its display it sits past every meeting capsule and
-//! Annotate surface there, so a dictation during a meeting or a capture shows
-//! whole beside them, and it claims where it ends up. On macOS the pump places
+//! last: on its edge of its display it sits past every meeting capsule
+//! there, so a dictation during a meeting shows whole beside them, and it claims where it ends up. On macOS the pump places
 //! a shown HUD every frame, and on Linux and Windows every `FOLLOW_EVERY`, so
 //! a surface that moves, hides, or shows moves the HUD with it.
 
@@ -146,13 +145,13 @@ mod tests {
     use super::*;
     use crate::desktop::overlay_dock::{Display, Dock, GAP};
 
-    /// Annotate's capsule under the menu bar pushes a HUD there below it; the
+    /// A meeting panel under the menu bar pushes a HUD there below it; the
     /// window's margin moves by exactly the plate's shift.
     #[test]
     fn a_hud_window_moves_past_the_capsule_by_its_plate() {
         let mut dock = Dock::new();
         dock.claim(
-            Surface::AnnotateCapsule,
+            Surface::MeetingPanel,
             Some(Claim {
                 display: Display::Primary,
                 display_width: None,
@@ -219,7 +218,7 @@ mod tests {
             margin: 0.0,
             size: (209.0, 80.0),
         };
-        overlay_dock::claim(Surface::AnnotateCapsule, Some(capsule));
+        overlay_dock::claim(Surface::MeetingPanel, Some(capsule));
         let below = || hud_placement::place(Placement::Below, &screen, content, false, 0.0);
         for placement in [Placement::Below, Placement::Notch, Placement::MenuBar] {
             let natural = hud_placement::place(placement, &screen, content, false, 0.0);
@@ -237,7 +236,7 @@ mod tests {
         // On another display nothing moves.
         let natural = hud_placement::place(Placement::Notch, &screen, content, false, 0.0);
         assert_eq!(clear(natural, &screen, content, Some(2), below), natural);
-        overlay_dock::claim(Surface::AnnotateCapsule, None);
+        overlay_dock::claim(Surface::MeetingPanel, None);
         release();
     }
 }

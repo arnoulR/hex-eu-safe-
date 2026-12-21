@@ -2542,28 +2542,6 @@ fn a_rows_copy_leaves_the_selection() {
     assert_eq!(rt.state.history.selected, Some(2));
 }
 
-/// A long row title trims before the time's place, which the hover actions
-/// take, so the icons never paint over the words.
-#[test]
-fn a_long_row_title_ends_before_the_hover_actions() {
-    let rt = runtime("captures", true, PANE_SIZE);
-    let part = |key: &str| {
-        rt.elements()
-            .into_iter()
-            .find(|e| e.path.contains("capture4/") && e.key.as_deref() == Some(key))
-            .unwrap_or_else(|| panic!("capture4 has no {key}"))
-            .rect
-    };
-    let title = part("title");
-    let actions = part("hover");
-    assert!(
-        title[0] + title[2] <= actions[0],
-        "the title ends at {} but its hover actions start at {}",
-        title[0] + title[2],
-        actions[0]
-    );
-}
-
 /// A hovered row's Copy, pressed a point inside its right edge, copies
 /// rather than scrolling when the list overflows under the scroll bar. The
 /// row fill still reaches the search field's edge, so selection stays flush.
@@ -4430,28 +4408,6 @@ fn a_listing_change_lists_the_microphones_again() {
     assert!(settings::microphones_outdated(&rt.state));
 }
 
-/// `HEX_ANNOTATE_SNAPS=<folder>` writes the Annotate pane, light and dark,
-/// tall enough to show How it works.
-#[cfg(hex_capture)]
-#[test]
-fn annotate_pane_snapshots() {
-    let Some(folder) = std::env::var_os("HEX_ANNOTATE_SNAPS") else {
-        return;
-    };
-    let folder = std::path::PathBuf::from(folder);
-    std::fs::create_dir_all(&folder).unwrap();
-    for dark in [false, true] {
-        let Some((width, height, pixels)) = render("mac-scrawl-open", dark, (PANE_SIZE.0, 1500.0))
-        else {
-            eprintln!("skipping Annotate snapshots: no GPU adapter");
-            return;
-        };
-        let theme = if dark { "dark" } else { "light" };
-        let path = folder.join(format!("annotate-pane-{theme}.png"));
-        rune::render::write_png(&path, width, height, &pixels).unwrap();
-    }
-}
-
 // ---------------------------------------------------------------------------
 // Goldens: offscreen GPU renders compared with checked-in PNGs. Set
 // HEX_UPDATE_GOLDENS=1 to rewrite them. Without a GPU adapter they skip,
@@ -4690,7 +4646,6 @@ fn goldens() {
         for scene in [
             "history",
             "history-stats-strip",
-            "captures",
             "mac-labs",
             "mac-labs-link",
             "mac-labs-yolo-mode",

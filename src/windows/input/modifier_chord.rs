@@ -106,8 +106,6 @@ impl CallbackState {
             &self.second,
             &self.model_switch,
             &self.meeting,
-            &self.screen_recording,
-            &self.annotate,
         ]
         .into_iter()
         .flatten()

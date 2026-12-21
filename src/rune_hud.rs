@@ -27,7 +27,7 @@ use painter::clear_pass;
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "macos")]
-pub(crate) use macos::{activation_policy_changed, pointer_screen, screen_by_id, screen_number};
+pub(crate) use macos::{activation_policy_changed, pointer_screen, screen_number};
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub(crate) mod rehome;
 pub(crate) mod spring;
@@ -136,9 +136,17 @@ impl HudSender {
             HudEvent::Started => {
                 crate::rune_ui::live_text::capture_started();
             }
+            HudEvent::Submitted { .. }
+            | HudEvent::Discarded
+            | HudEvent::Cancelled
+            | HudEvent::Failed { message: None }
+            | HudEvent::Reset => crate::rune_ui::live_text::capture_ended(),
             HudEvent::Failed {
                 message: Some(message),
-            } => crate::rune_ui::live_text::show_failure(message),
+            } => {
+                crate::rune_ui::live_text::capture_ended();
+                crate::rune_ui::live_text::show_failure(message);
+            }
             HudEvent::JobFailed {
                 message: Some(message),
                 ..

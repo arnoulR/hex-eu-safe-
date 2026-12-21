@@ -161,7 +161,6 @@ impl Backend {
         let requested = [
             Some((Shortcut::Dictation, binding)),
             options.paste_last.map(|key| (Shortcut::PasteLast, key)),
-            options.capture.map(|key| (Shortcut::Capture, key)),
             options
                 .raw_dictation
                 .map(|key| (Shortcut::RawDictation, key)),
@@ -174,9 +173,6 @@ impl Backend {
                 .map(|key| (Shortcut::SecondDictation, key)),
             options.model_switch.map(|key| (Shortcut::ModelSwitch, key)),
             options.meeting.map(|key| (Shortcut::Meeting, key)),
-            options
-                .screen_recording
-                .map(|key| (Shortcut::ScreenRecording, key)),
         ];
         for (shortcut, key) in requested.into_iter().flatten() {
             let mouse = mouse_button(&key.key);
@@ -237,9 +233,7 @@ impl Backend {
                 match event {
                     Event::KeyPress(event) if event.detail == grabs.escape => {
                         let mask = u16::from(event.state) & 0xff & !lock_bits;
-                        // Drawing takes Escape first; it stops only that.
-                        let cancel =
-                            !annotate_drawing() && grabs.cancel_matches(event.detail, mask);
+                        let cancel = grabs.cancel_matches(event.detail, mask);
                         // A modified Escape cancel holds its own grab until
                         // release; only other presses keep Escape's grab.
                         if cancel && !cancel_on_escape {
@@ -335,8 +329,7 @@ impl Backend {
             // the release never reaches the app. Grabbing before the flush
             // holds the key before dictation hears that recording started.
             let wants_cancel = dispatcher.state.wants_cancel();
-            let wants_escape =
-                annotate_drawing() || escape_down || (wants_cancel && cancel_on_escape);
+            let wants_escape = escape_down || (wants_cancel && cancel_on_escape);
             if wants_escape && grabs.escape_grabbed.is_empty() {
                 let available = grabs.grab_escape()?;
                 if !available && !escape_taken {

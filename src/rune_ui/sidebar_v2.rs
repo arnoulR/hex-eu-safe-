@@ -58,7 +58,6 @@ macro_rules! glyph {
 glyph!(GENERAL, "hex-sidebar-general", 16.0, "sidebar-general.svg");
 glyph!(OUTPUT, "hex-sidebar-output", 18.0, "sidebar-output.svg");
 glyph!(HISTORY, "hex-sidebar-history", 16.0, "sidebar-history.svg");
-glyph!(CAPTURE, "hex-sidebar-capture", 16.0, "sidebar-capture.svg");
 glyph!(
     WHATS_NEW,
     "hex-sidebar-whats-new",
@@ -100,7 +99,6 @@ pub(super) fn tile(p: Paint, key: &str, fallback: &'static Icon) -> El {
         "nav-general" => Some(&GENERAL),
         "nav-output" => Some(&OUTPUT),
         "nav-history" => Some(&HISTORY),
-        "nav-annotate" => Some(&CAPTURE),
         "nav-whats-new" => Some(&WHATS_NEW),
         "nav-labs" => Some(&LABS),
         "nav-meetings" => Some(&MEETINGS),

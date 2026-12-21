@@ -155,46 +155,6 @@ fn a_keyless_flags_change_never_presses_or_releases_fn() {
     );
 }
 
-#[cfg(hex_capture)]
-#[test]
-fn a_capture_logs_only_keys_that_reach_the_app() {
-    const ESCAPE: u16 = 53;
-    const K: u16 = 40;
-    let now = capture_time().as_nanos();
-    let tapped = crate::capture_host::tapped_while(|| {
-        callback_input_with(
-            true,
-            &[
-                // Hex takes Escape (the capsule's picker): it consumes it.
-                (
-                    now,
-                    InputEvent::Key {
-                        code: ESCAPE,
-                        down: true,
-                        flags: 0,
-                    },
-                ),
-                // ⌘K goes to the app, so the capture logs it.
-                (
-                    now + 1,
-                    InputEvent::Key {
-                        code: K,
-                        down: true,
-                        flags: COMMAND_KEY_MASK,
-                    },
-                ),
-            ],
-        );
-    });
-    assert!(
-        matches!(
-            tapped.as_slice(),
-            [crate::capture_host::Tapped::Key { code: K, .. }]
-        ),
-        "{tapped:?}"
-    );
-}
-
 #[test]
 fn a_key_latched_only_in_session_state_reads_as_released() {
     const TAB: u16 = 48;
@@ -5184,76 +5144,6 @@ fn escape_ends_a_held_capture_only_after_the_hold_threshold() {
     );
 }
 
-/// A capsule list left open when captures are turned off takes no keys.
-#[cfg(hex_capture)]
-#[test]
-fn the_list_takes_keys_only_while_captures_are_on() {
-    assert!(list_takes_keys(true, true, false));
-    assert!(!list_takes_keys(false, true, false));
-    assert!(!list_takes_keys(true, false, false));
-    assert!(!list_takes_keys(true, true, true));
-}
-
-/// Escape during a dictation hold while a screen capture records ends
-/// neither: the capture shortcut lets it pass, and the dictation keeps
-/// recording.
-#[cfg(hex_capture)]
-#[test]
-fn escape_during_a_capture_ends_nothing() {
-    use crate::capture_host::{CaptureShortcut, ShortcutAction, ShortcutActivity};
-    let now = capture_time();
-    let mut hotkey = test_hotkey(true, now);
-    let escape = InputEvent::Key {
-        code: ESCAPE_KEY_CODE,
-        down: true,
-        flags: OPTION_KEY_MASK,
-    };
-    let mut capture = CaptureShortcut::default();
-    let recording = ShortcutActivity::Recording {
-        elapsed: std::time::Duration::from_secs(5),
-    };
-    assert_eq!(
-        capture.input(escape, RuntimeHotkeys::default(), recording),
-        ShortcutAction::None
-    );
-    assert!(!capture.takes_escape());
-    assert_eq!(hotkey.process(escape, now), None);
-    assert!(hotkey.is_recording());
-}
-
-/// Holding ⌥ while a screen capture records dictates as usual: the capture
-/// shortcut answers nothing to either edge, so the listener hands both to
-/// dictation, which starts on the press and finishes on the release. The
-/// capture keeps recording (its shortcut neither finished nor drew).
-#[cfg(hex_capture)]
-#[test]
-fn holding_option_dictates_while_a_capture_records() {
-    use crate::capture_host::{CaptureShortcut, ShortcutAction, ShortcutActivity};
-    let now = capture_time();
-    let mut hotkey = test_hotkey(false, now);
-    let mut capture = CaptureShortcut::default();
-    let recording = ShortcutActivity::Recording {
-        elapsed: std::time::Duration::from_secs(5),
-    };
-    let hotkeys = RuntimeHotkeys::default();
-    let press = InputEvent::Flags(OPTION_KEY_MASK);
-    let release = InputEvent::Flags(0);
-    assert_eq!(
-        capture.input(press, hotkeys, recording),
-        ShortcutAction::None
-    );
-    assert_eq!(hotkey.process(press, now), Some(HotkeyAction::Start));
-    assert!(hotkey.is_recording());
-    assert_eq!(
-        capture.input(release, hotkeys, recording),
-        ShortcutAction::None
-    );
-    assert_eq!(
-        hotkey.process(release, now + Duration::from_secs(2)),
-        Some(HotkeyAction::Finish)
-    );
-}
-
 #[test]
 fn escape_is_suppressed_only_while_hex_takes_it() {
     let mut suppression = ShortcutSuppression::default();
@@ -5331,33 +5221,6 @@ fn option_shift_v_pastes_last_transcript() {
         option_binding(),
         true,
     ));
-}
-
-#[test]
-fn the_capture_shortcut_is_suppressed_and_never_chord_evidence() {
-    let hotkeys = RuntimeHotkeys {
-        capture: Some(RuntimeHotkey {
-            modifiers: crate::app_settings::HotkeyModifiers {
-                option: Some(crate::app_settings::ModifierSide::Either),
-                shift: Some(crate::app_settings::ModifierSide::Either),
-                ..Default::default()
-            },
-            key_code: Some(1),
-        }),
-        ..RuntimeHotkeys::default()
-    };
-    let flags = OPTION_KEY_MASK | SHIFT_KEY_MASK;
-    assert!(!is_chord_evidence(1, flags, hotkeys));
-    assert!(is_chord_evidence(1, flags, RuntimeHotkeys::default()));
-    let mut suppression = ShortcutSuppression::default();
-    let key = |down| InputEvent::Key {
-        code: 1,
-        down,
-        flags,
-    };
-    assert!(suppression.process_all(key(true), hotkeys, true, false));
-    assert!(suppression.process_all(key(false), hotkeys, true, false));
-    assert!(!suppression.process_all(key(true), RuntimeHotkeys::default(), true, false));
 }
 
 #[test]

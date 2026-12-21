@@ -25,24 +25,18 @@ use crate::feedback::{self, Tone};
 use crate::parakeet::{DictationWorker, TranscriptionTarget, WorkerEvent};
 use crate::suppression::{DictationHotkey, DiscardCause, HotkeyAction, InputMonitor, TapPolicy};
 
-#[cfg(hex_capture)]
-pub(crate) mod cancelled_words;
 mod capture_actions;
 mod context_watch;
 mod events;
 mod guards;
 mod hotkeys;
 mod output;
-#[cfg(hex_capture)]
-mod paste_picker;
 mod programmatic;
 mod stop_phrase;
 
 use capture_actions::{control_dictation, handle_hotkey_action, paste_last};
 use context_watch::ContextWatch;
 use events::handle_dictation_event;
-#[cfg(hex_capture)]
-use guards::paste_picker_paused;
 use guards::{Release, WarmRelease, capture_boundary, capture_refusal, paste_last_refusal};
 use hotkeys::{Hotkeys, Shortcut};
 use output::{finish_dictation, finish_dictation_with, interrupted_dictation};
@@ -79,13 +73,6 @@ impl DictationSink<'_> {
             self.send(event);
         }
     }
-
-    /// A non-dictation capture (Annotate) moves only the Caps Lock light, not
-    /// the dictation HUD.
-    #[cfg(hex_capture)]
-    fn caps_only(&self, event: DictationIndicatorEvent) {
-        self.caps_lock.observe(event);
-    }
 }
 
 #[derive(Debug)]
@@ -115,18 +102,6 @@ pub enum RecognitionControl {
     /// Transitions an actively held hold-to-talk dictation into hands-free
     /// locked mode (Labs › Liquid Glass HUD, macOS).
     LockActive,
-    /// `hex capture` (the `capture` experiment; see `capture_host`).
-    #[cfg(hex_capture)]
-    ScrawlCapture {
-        action: crate::control::ScrawlCaptureAction,
-        reply: SyncSender<ControlReply>,
-    },
-    /// The capture capsule's switch chips and picker (`capture_host`).
-    #[cfg(hex_capture)]
-    CaptureCommand {
-        command: crate::capture_host::CaptureCommand,
-        reply: SyncSender<ControlReply>,
-    },
     /// `/dictations`, which a local API client owns.
     Dictation(DictationControl),
 }
@@ -233,11 +208,7 @@ pub fn listen(
         caps_lock: &caps_lock,
     };
     let recording_environment = RecordingEnvironmentController::start();
-    #[cfg(hex_capture)]
-    let capture_environment = recording_environment.clone();
     let (mut microphone_revision, microphone) = crate::app_settings::microphone_selection();
-    #[cfg(hex_capture)]
-    let paste_history = history.clone();
     let dictation_worker = DictationWorker::start(
         input_monitor.activity.clone(),
         transformations.clone(),
@@ -246,8 +217,6 @@ pub fn listen(
     );
     // The Paste Last picker; Labs › Keep cancelled words follows its switch
     // on every pass, so turning it on or off applies without a restart.
-    #[cfg(hex_capture)]
-    let mut paste_lab = paste_picker::Lab::new(paste_history, dictation_worker.engine());
     let input = DictationAudio::open(
         device_override,
         microphone_revision,
@@ -261,11 +230,6 @@ pub fn listen(
         dictation_worker.engine(),
     )?;
     release = warm_release.reconcile(&input, release);
-    #[cfg(hex_capture)]
-    let mut capture_host =
-        crate::capture_host::CaptureHost::start(dictation_worker.engine(), &capture_environment);
-    #[cfg(hex_capture)]
-    let mut capture_shortcut = crate::capture_host::CaptureShortcut::default();
     let (mut transcription_revision, _) = crate::app_settings::transcription_selection();
     let mut personal_host_enabled = crate::personal_commands::host_needed(
         crate::app_settings::custom_transformations_selected(),
@@ -305,8 +269,6 @@ pub fn listen(
     crate::dictation::cleanup::prepare();
     tracing::info!(device = %input.device_name(), "dictation listener started");
 
-    #[cfg(hex_capture)]
-    let mut capture_was_recording = false;
     let mut was_holding = crate::labs::liquid_glass_hud() && hotkeys.any_holding();
     if was_holding {
         indicator.send(DictationIndicatorEvent::Holding(true));
@@ -314,29 +276,6 @@ pub fn listen(
 
     while !shutdown.load(Ordering::Relaxed) {
         release = warm_release.reconcile(&input, release);
-        #[cfg(hex_capture)]
-        crate::capture_host::CaptureHost::reconcile(
-            &mut capture_host,
-            dictation_worker.engine().as_ref(),
-            &capture_environment,
-            &input,
-        );
-        #[cfg(hex_capture)]
-        {
-            let capture_recording = capture_host
-                .as_mut()
-                .is_some_and(|host| host.recording_since(&input).is_some());
-            if capture_recording != capture_was_recording {
-                capture_was_recording = capture_recording;
-                indicator.caps_only(if capture_recording {
-                    DictationIndicatorEvent::Started
-                } else {
-                    DictationIndicatorEvent::Cancelled
-                });
-            }
-        }
-        #[cfg(hex_capture)]
-        paste_lab.sync(crate::labs::keep_cancelled_words());
         let caps_lock_on = crate::labs::caps_lock_dictation();
         caps_lock.set_enabled(caps_lock_on);
         // Turning the lab off mid-capture cancels it, as unbinding the
@@ -364,8 +303,6 @@ pub fn listen(
                         let capture_active = programmatic.is_some()
                             || hotkeys.suppresses_recognition()
                             || input.is_recording();
-                        #[cfg(hex_capture)]
-                        let capture_active = capture_active || paste_lab.busy();
                         let answer = match paste_last_refusal(capture_active) {
                             Some(refusal) => refusal,
                             None => {
@@ -375,26 +312,6 @@ pub fn listen(
                         if let Some(reply) = reply {
                             let _ = reply.send(answer);
                         }
-                    }
-                    #[cfg(hex_capture)]
-                    RecognitionControl::ScrawlCapture { action, reply } => {
-                        let answer = match capture_host.as_mut() {
-                            Some(host) => host.control(action, &input),
-                            None => ControlReply::error(
-                                "feature-off",
-                                "Annotate is off; turn it on in Settings › Annotate or \
-                                 run `hex settings set capture.enabled true`",
-                            ),
-                        };
-                        let _ = reply.send(answer);
-                    }
-                    #[cfg(hex_capture)]
-                    RecognitionControl::CaptureCommand { command, reply } => {
-                        let answer = match capture_host.as_mut() {
-                            Some(host) => host.command(command, &input),
-                            None => ControlReply::error("feature-off", "captures are off"),
-                        };
-                        let _ = reply.send(answer);
                     }
                     RecognitionControl::CaptureStatus { reply } => {
                         let recording = if programmatic.is_some() {
@@ -879,17 +796,6 @@ pub fn listen(
         // programmatic dictation holds them, or Annotate is off, so their
         // releases go unseen. A recording-only host never handles Annotate's
         // shortcut.
-        #[cfg(hex_capture)]
-        if hotkey_capture_suspended || programmatic.is_some() || !crate::app_settings::capture_on()
-        {
-            let action = capture_shortcut.reset();
-            if action != crate::capture_host::ShortcutAction::None
-                && crate::app_settings::capture_on()
-                && let Some(host) = capture_host.as_mut()
-            {
-                host.shortcut_at(action, CaptureInstant::now(), &input);
-            }
-        }
         while let Ok(observed) = input_monitor.events.try_recv() {
             let _acknowledge = input_monitor.acknowledge_after(observed);
             let input_event = observed.event;
@@ -903,13 +809,6 @@ pub fn listen(
             if hotkey_capture_suspended {
                 continue;
             }
-            #[cfg(hex_capture)]
-            if let Err(error) = paste_lab
-                .picker()
-                .edge(input_event, capture_at, &dictation_worker)
-            {
-                events.dictation(DictationPhase::Failed(error.into()), "")?;
-            }
             // Escape dismisses a released Translate result; recording uses normal cancel.
             if hotkeys
                 .escape_dismisses_translation(input_event, crate::translate::dismiss_if_active)
@@ -921,43 +820,9 @@ pub fn listen(
             if input_event.is_escape_down() {
                 crate::dictation::yolo_mode::note_escape();
             }
-            #[cfg(hex_capture)]
-            if let Some(host) = capture_host.as_mut() {
-                if crate::app_settings::capture_on() {
-                    // Escape while drawing stops drawing, never the recording.
-                    if input_event.is_escape_down() && crate::capture_host::exit_drawing() {
-                        continue;
-                    }
-                    let activity = host.shortcut_activity(capture_at, &input);
-                    let action = capture_shortcut.input(
-                        input_event,
-                        crate::app_settings::runtime_hotkeys(),
-                        activity,
-                    );
-                    let swallow = matches!(
-                        action,
-                        crate::capture_host::ShortcutAction::Cancel
-                            | crate::capture_host::ShortcutAction::ReplayCancel
-                    );
-                    host.shortcut_at(action, capture_at, &input);
-                    if swallow {
-                        // Escape before the shortcut's keys came up (or while
-                        // narrating a replay): nothing else hears it.
-                        continue;
-                    }
-                } else {
-                    let _ = capture_shortcut.reset();
-                }
-            }
             // Escape closes the capsule's picker or open list (never an
             // Undo: that is a click). It never ends a dictation or a
             // recording capture: it may be meant for the app in front (#786).
-            #[cfg(hex_capture)]
-            if input_event.is_escape_down()
-                && crate::capture_host::capsule_key(crate::capture_host::CapsuleKey::Escape)
-            {
-                continue;
-            }
             // An Annotate capture never takes the dictation shortcut: it
             // dictates as usual while the capture records, the capture's own
             // narration hearing the same microphone timeline.
@@ -965,42 +830,6 @@ pub fn listen(
                 let (raw, print) = hotkeys.resolve_action(shortcut, action);
                 // Only a physical edge from the owner of a shortcut recording.
                 // Control requests also use CancelShortcut, but never come here.
-                #[cfg(hex_capture)]
-                if action == HotkeyAction::CancelShortcut
-                    && shortcut != Shortcut::Translate
-                    && dictation_worker.started_by_shortcut()
-                    && let Some(writer) = paste_lab.writer()
-                {
-                    writer.cancel(&input, capture_at)?;
-                    context.cancel();
-                    feedback::retract_start();
-                    crate::screenshots::narration::ended();
-                    feedback::play(Tone::Cancel);
-                    report_capture_end(
-                        CaptureEnd::Cancelled,
-                        &input.device_name(),
-                        &mut events,
-                        indicator,
-                    )?;
-                    continue;
-                }
-                #[cfg(hex_capture)]
-                if action == HotkeyAction::PasteLast
-                    && let Some(binding) = crate::app_settings::runtime_hotkeys().paste_last
-                {
-                    context.cancel();
-                    feedback::retract_start();
-                    input.cancel()?;
-                    if let Err(error) =
-                        paste_lab
-                            .picker()
-                            .press(binding, capture_at, &dictation_worker)
-                    {
-                        events.dictation(DictationPhase::Failed(error.into()), "")?;
-                    }
-                    emit_engine_state(&mut events, false, &dictation_worker, &input.device_name())?;
-                    continue;
-                }
                 let accepted = handle_hotkey_action(
                     action,
                     raw,
@@ -1058,17 +887,6 @@ pub fn listen(
             was_holding = now_holding;
             indicator.send(DictationIndicatorEvent::Holding(now_holding));
         }
-        #[cfg(hex_capture)]
-        if let Err(error) = paste_lab.picker().tick(
-            paste_picker_paused(
-                hotkey_capture_suspended,
-                programmatic.is_some(),
-                hotkeys.any_recording(),
-            ),
-            &dictation_worker,
-        ) {
-            events.dictation(DictationPhase::Failed(error.into()), "")?;
-        }
         let mut received_worker_event = false;
         while let Some(event) = dictation_worker.try_recv() {
             received_worker_event = true;
@@ -1118,11 +936,6 @@ pub fn listen(
         // A recording capture takes Escape only while it draws (Escape stops
         // drawing); otherwise only the capture shortcut's press before it
         // starts, and the capsule's picker.
-        #[cfg(hex_capture)]
-        let capture_escape = capture_host.is_some()
-            && crate::app_settings::capture_on()
-            && capture_shortcut.takes_escape();
-        #[cfg(not(hex_capture))]
         let capture_escape = false;
         // A held Hold capture takes Escape once it is past the hold threshold;
         // Toggle's cancel key (and Caps Lock / extra rows' cancel keys) is
@@ -1314,23 +1127,9 @@ pub fn listen(
             {
                 indicator.meter(&audio.samples);
             }
-            // Annotate's narration feeds only the Caps Lock light, never the
-            // dictation HUD; without this its recording light never leaves
-            // Waiting.
-            #[cfg(hex_capture)]
-            if capture_was_recording
-                && audio.is_current(input.recognition_generation())
-                && let Some(event) = DictationIndicatorEvent::meter(&audio.samples)
-            {
-                indicator.caps_only(event);
-            }
         }
     }
 
-    #[cfg(hex_capture)]
-    if let Some(host) = &mut capture_host {
-        host.shutdown(&input);
-    }
     drop(personal_commands);
     events.emit(&VoiceEvent::State {
         timestamp_ms: now_ms(),
@@ -2035,19 +1834,6 @@ mod tests {
         assert_eq!(code(Some(FinishResult::Silent)), "discarded");
         assert_eq!(code(None), "discarded");
         assert_eq!(code(Some(FinishResult::Rejected("full".into()))), "failed");
-    }
-
-    /// Paste Last's picker stands down for a suspension, a programmatic
-    /// dictation, or a shortcut dictation, and for nothing else: an Annotate
-    /// capture or a meeting recording isn't even an input, so a tap or a hold
-    /// works over either and leaves it recording.
-    #[cfg(hex_capture)]
-    #[test]
-    fn the_paste_picker_works_over_annotate_and_meetings() {
-        assert!(!paste_picker_paused(false, false, false));
-        assert!(paste_picker_paused(true, false, false));
-        assert!(paste_picker_paused(false, true, false));
-        assert!(paste_picker_paused(false, false, true));
     }
 
     #[test]

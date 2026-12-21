@@ -1,19 +1,15 @@
 //! The overlay dock: where Hex's floating surfaces sit when two of them want
 //! the same edge of the same display.
 //!
-//! Every surface that rests on a screen edge (the meeting capsules, Annotate's
-//! capsule and recording toolbar, the capture bar, the dictation HUD) claims
-//! the body it draws there: its display, its edge, how it aligns along that edge, its size, and
+//! Every surface that rests on a screen edge (the meeting capsules and the
+//! dictation HUD) claims the body it draws there: its display, its edge, how it aligns along that edge, its size, and
 //! its distance from the edge. A surface asks [`clearance`] how much farther
 //! from the edge than its natural place it must sit to clear every surface that
 //! outranks it on that edge of that display, [`GAP`] apart. Ranks are fixed:
 //!
 //! ```text
 //! Meeting capsules     rank 0  anchored where the person put them; never move
-//! Annotate capsule,    rank 1  clear the meeting capsules
-//!   recording toolbar
-//! Capture bar          rank 2  clears both (Labs › Unified capture's picker)
-//! Dictation HUD        rank 3  clears them all
+//! Dictation HUD        rank 1  clears them
 //! ```
 //!
 //! A surface only ever moves for one that outranks it, and claims where it
@@ -43,16 +39,6 @@ pub(crate) enum Surface {
     MeetingPill,
     /// The meeting panel: an offer, a reminder, a call that ended.
     MeetingPanel,
-    /// Annotate's capture capsule under the menu bar or in the notch.
-    AnnotateCapsule,
-    /// The screen recording toolbar (Labs › Screenshots), which Annotate
-    /// offers on macOS only, so nothing else constructs it.
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-    AnnotateToolbar,
-    /// The bar of Labs › Unified capture's picker, under the menu bar where
-    /// Annotate's capsule rests. macOS only, so nothing else constructs it.
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-    CaptureBar,
     /// The dictation HUD.
     Dictation,
 }
@@ -62,9 +48,7 @@ impl Surface {
     pub(crate) const fn rank(self) -> u8 {
         match self {
             Self::MeetingPill | Self::MeetingPanel => 0,
-            Self::AnnotateCapsule | Self::AnnotateToolbar => 1,
-            Self::CaptureBar => 2,
-            Self::Dictation => 3,
+            Self::Dictation => 1,
         }
     }
 }
@@ -240,15 +224,6 @@ impl Dock {
         }
         margin - natural.margin
     }
-
-    /// The claim `surface` holds, if it shows.
-    #[cfg(test)]
-    pub(crate) fn held(&self, surface: Surface) -> Option<&Claim> {
-        self.claims
-            .iter()
-            .find(|(held, _)| *held == surface)
-            .map(|(_, claim)| claim)
-    }
 }
 
 static DOCK: Mutex<Dock> = Mutex::new(Dock::new());
@@ -276,6 +251,8 @@ pub(crate) fn clearance(surface: Surface, natural: &Claim) -> f32 {
 /// The display under the pointer, and its width in points where it can be
 /// read: what a surface Rune places `UnderPointer` is on. Main thread on
 /// macOS; Linux can't name its displays, so it answers the primary display.
+/// The macOS HUD places itself, so only Linux and Windows ask.
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 pub(crate) fn pointer_display() -> (Display, Option<f32>) {
     #[cfg(target_os = "macos")]
     {
@@ -333,7 +310,7 @@ mod tests {
         }
     }
 
-    /// Annotate's capsule, centred under the menu bar.
+    /// A meeting panel, centred under the menu bar.
     fn capsule(width: f32) -> Claim {
         Claim {
             display: on("1"),
@@ -363,40 +340,6 @@ mod tests {
     fn nothing_in_the_way_leaves_every_surface_where_it_is() {
         let dock = Dock::new();
         assert_eq!(dock.clearance(Surface::Dictation, &hud(Edge::Top)), 0.0);
-        assert_eq!(
-            dock.clearance(Surface::AnnotateCapsule, &capsule(300.0)),
-            0.0
-        );
-    }
-
-    /// The meeting pill in its top-right corner and a resting capsule in the
-    /// middle never meet on a laptop: neither moves.
-    #[test]
-    fn a_corner_meeting_and_a_centred_capsule_apart_stay_put() {
-        let mut dock = Dock::new();
-        dock.claim(Surface::MeetingPill, Some(meeting(Align::End, Edge::Top)));
-        assert_eq!(
-            dock.clearance(Surface::AnnotateCapsule, &capsule(300.0)),
-            0.0
-        );
-    }
-
-    /// A capsule wide enough to reach the meeting's corner (an open list, a
-    /// narrow display) drops below the meeting pill, 8 pt clear of it.
-    #[test]
-    fn annotate_clears_a_meeting_it_would_cover() {
-        let mut dock = Dock::new();
-        dock.claim(Surface::MeetingPill, Some(meeting(Align::End, Edge::Top)));
-        let wide = capsule(1100.0);
-        let clearance = dock.clearance(Surface::AnnotateCapsule, &wide);
-        assert_eq!(wide.margin + clearance, 40.0 + 40.0 + GAP);
-        // The meeting never moves for Annotate.
-        let mut annotate = Dock::new();
-        annotate.claim(Surface::AnnotateCapsule, Some(wide));
-        assert_eq!(
-            annotate.clearance(Surface::MeetingPill, &meeting(Align::End, Edge::Top)),
-            0.0
-        );
     }
 
     /// The HUD centred under the menu bar meets a meeting pill there only
@@ -418,31 +361,6 @@ mod tests {
         );
     }
 
-    /// All three on the top edge: the meeting stays, Annotate drops below it,
-    /// and the HUD drops below where Annotate actually sits, so nothing
-    /// overlaps.
-    #[test]
-    fn all_three_stack_meeting_then_annotate_then_dictation() {
-        let mut dock = Dock::new();
-        let mut panel = meeting(Align::Center, Edge::Top);
-        panel.inset = 0.0;
-        dock.claim(Surface::MeetingPanel, Some(panel));
-        let natural = capsule(400.0);
-        let shift = dock.clearance(Surface::AnnotateCapsule, &natural);
-        let placed = Claim {
-            margin: natural.margin + shift,
-            ..natural
-        };
-        assert_eq!(placed.margin, 40.0 + 40.0 + GAP);
-        dock.claim(Surface::AnnotateCapsule, Some(placed.clone()));
-        let hud = hud(Edge::Top);
-        let margin = hud.margin + dock.clearance(Surface::Dictation, &hud);
-        assert_eq!(margin, placed.margin + placed.size.1 + GAP);
-        // Nothing overlaps along the edge.
-        assert!(margin >= placed.margin + placed.size.1 + GAP);
-        assert!(placed.margin >= 40.0 + 40.0 + GAP);
-    }
-
     /// The bottom edge stacks upward the same way, and never reads claims on
     /// the top edge.
     #[test]
@@ -457,8 +375,8 @@ mod tests {
             margin: 40.0,
             size: (520.0, 80.0),
         };
-        dock.claim(Surface::AnnotateToolbar, Some(toolbar));
-        dock.claim(Surface::AnnotateCapsule, Some(capsule(400.0)));
+        dock.claim(Surface::MeetingPanel, Some(toolbar));
+        dock.claim(Surface::MeetingPill, Some(capsule(400.0)));
         let natural = hud(Edge::Bottom);
         assert_eq!(
             natural.margin + dock.clearance(Surface::Dictation, &natural),
@@ -469,18 +387,6 @@ mod tests {
         under.margin = 4.0;
         under.size.1 = 26.0;
         assert_eq!(dock.clearance(Surface::Dictation, &under), 0.0);
-        // A meeting pill in a bottom corner is clear of the centred toolbar.
-        dock.claim(
-            Surface::MeetingPill,
-            Some(meeting(Align::Start, Edge::Bottom)),
-        );
-        assert_eq!(
-            dock.clearance(
-                Surface::AnnotateToolbar,
-                &dock.held(Surface::AnnotateToolbar).unwrap().clone()
-            ),
-            0.0
-        );
     }
 
     /// A surface on another display never moves for one here; the primary
@@ -489,7 +395,7 @@ mod tests {
     #[test]
     fn different_displays_never_offset() {
         let mut dock = Dock::new();
-        dock.claim(Surface::AnnotateCapsule, Some(capsule(400.0)));
+        dock.claim(Surface::MeetingPanel, Some(capsule(400.0)));
         let mut elsewhere = hud(Edge::Top);
         elsewhere.display = on("2");
         assert_eq!(dock.clearance(Surface::Dictation, &elsewhere), 0.0);
@@ -509,21 +415,21 @@ mod tests {
     fn hiding_and_showing_again_reflows() {
         let mut dock = Dock::new();
         let natural = hud(Edge::Top);
-        assert!(dock.claim(Surface::AnnotateCapsule, Some(capsule(400.0))));
+        assert!(dock.claim(Surface::MeetingPanel, Some(capsule(400.0))));
         assert!(
-            !dock.claim(Surface::AnnotateCapsule, Some(capsule(400.0))),
+            !dock.claim(Surface::MeetingPanel, Some(capsule(400.0))),
             "unchanged"
         );
         assert!(dock.clearance(Surface::Dictation, &natural) > 0.0);
-        assert!(dock.claim(Surface::AnnotateCapsule, None));
+        assert!(dock.claim(Surface::MeetingPanel, None));
         assert_eq!(dock.clearance(Surface::Dictation, &natural), 0.0);
-        assert!(!dock.claim(Surface::AnnotateCapsule, None), "already gone");
-        // It grows (the routing list opens): the HUD moves farther.
-        dock.claim(Surface::AnnotateCapsule, Some(capsule(400.0)));
+        assert!(!dock.claim(Surface::MeetingPanel, None), "already gone");
+        // It grows: the HUD moves farther.
+        dock.claim(Surface::MeetingPanel, Some(capsule(400.0)));
         let before = dock.clearance(Surface::Dictation, &natural);
         let mut grown = capsule(400.0);
         grown.size.1 += 100.0;
-        assert!(dock.claim(Surface::AnnotateCapsule, Some(grown)));
+        assert!(dock.claim(Surface::MeetingPanel, Some(grown)));
         assert_eq!(dock.clearance(Surface::Dictation, &natural), before + 100.0);
     }
 
@@ -535,7 +441,7 @@ mod tests {
         for (margin, height) in [(0.0, 76.0), (24.0, 44.0)] {
             let mut dock = Dock::new();
             dock.claim(
-                Surface::AnnotateCapsule,
+                Surface::MeetingPanel,
                 Some(Claim {
                     margin,
                     size: (209.0, height),
@@ -566,48 +472,12 @@ mod tests {
         assert!(unmeasured(Align::Center, 0.0).meets_along(&unmeasured(Align::End, 12.0)));
     }
 
-    /// Labs › Unified capture's bar rests where Annotate's capsule does, so
-    /// it drops below a capsule that's up (and a meeting thrown to the
-    /// middle), and the HUD drops below the bar.
-    #[test]
-    fn the_capture_bar_clears_the_capsule_and_the_hud_clears_the_bar() {
-        let mut dock = Dock::new();
-        let bar = Claim {
-            size: (520.0, 44.0),
-            ..capsule(520.0)
-        };
-        assert_eq!(dock.clearance(Surface::CaptureBar, &bar), 0.0);
-        dock.claim(Surface::AnnotateCapsule, Some(capsule(400.0)));
-        let shift = dock.clearance(Surface::CaptureBar, &bar);
-        assert_eq!(bar.margin + shift, 24.0 + 44.0 + GAP);
-        // The capsule never moves for the bar.
-        dock.claim(
-            Surface::CaptureBar,
-            Some(Claim {
-                margin: bar.margin + shift,
-                ..bar.clone()
-            }),
-        );
-        assert_eq!(
-            dock.clearance(Surface::AnnotateCapsule, &capsule(400.0)),
-            0.0
-        );
-        let hud = hud(Edge::Top);
-        assert_eq!(
-            hud.margin + dock.clearance(Surface::Dictation, &hud),
-            bar.margin + shift + 44.0 + GAP
-        );
-    }
-
-    /// Equal ranks never move each other: Annotate's capsule and toolbar sit
-    /// on their own edges.
+    /// Equal ranks never move each other: the meeting pill and panel stay
+    /// where they are.
     #[test]
     fn equal_ranks_leave_each_other_alone() {
         let mut dock = Dock::new();
-        dock.claim(Surface::AnnotateToolbar, Some(capsule(600.0)));
-        assert_eq!(
-            dock.clearance(Surface::AnnotateCapsule, &capsule(400.0)),
-            0.0
-        );
+        dock.claim(Surface::MeetingPill, Some(capsule(600.0)));
+        assert_eq!(dock.clearance(Surface::MeetingPanel, &capsule(400.0)), 0.0);
     }
 }

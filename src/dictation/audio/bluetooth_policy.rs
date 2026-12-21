@@ -194,7 +194,7 @@ impl super::Owner {
     }
 
     pub(super) fn on_open_failed(&mut self, error: &str) {
-        if !self.input.is_active() && (self.capture_sink_open() || !self.releases_while_idle()) {
+        if !self.input.is_active() && !self.releases_while_idle() {
             self.input.back_off_open_failure(error);
             self.state.recovering.store(true, Ordering::Release);
         }
@@ -276,9 +276,7 @@ impl super::Owner {
             .flatten();
         let mut finish = match self.slot {
             super::CaptureSlot::Pending(_) => {
-                if !self.capture_sink_open() {
-                    self.input.cancel_open();
-                }
+                self.input.cancel_open();
                 Finish::Discard
             }
             super::CaptureSlot::Recording { .. } => self.capture.finish_with_tail(at, tail),
@@ -316,19 +314,17 @@ impl super::Owner {
             || window.is_zero()
             || (!self.bluetooth_policy.keeps_warm()
                 && self.bluetooth_policy.other_output_running(now));
-        if !self.capture_sink_open() {
-            if close_now {
-                self.linger.clear();
-                self.bluetooth_policy.clear();
-                if self.input.is_active() {
-                    self.close_input();
-                }
-            } else if self.input.is_open() {
-                if self.closes_for_bluetooth() {
-                    self.bluetooth_policy.arm(now, window);
-                } else {
-                    let _ = self.linger.may_close(now, false);
-                }
+        if close_now {
+            self.linger.clear();
+            self.bluetooth_policy.clear();
+            if self.input.is_active() {
+                self.close_input();
+            }
+        } else if self.input.is_open() {
+            if self.closes_for_bluetooth() {
+                self.bluetooth_policy.arm(now, window);
+            } else {
+                let _ = self.linger.may_close(now, false);
             }
         }
         match (environment, announced) {
@@ -356,15 +352,13 @@ impl super::Owner {
         let keep_bluetooth_warm = self.bluetooth_policy.keeps_warm();
         self.input
             .request_voice_isolation(crate::labs::voice_isolation(), self.input_idle());
-        if self.capture_sink_open()
-            || (!self.closes_for_bluetooth() && !self.release_while_idle && !self.away)
-        {
+        if !self.closes_for_bluetooth() && !self.release_while_idle && !self.away {
             if self.release_while_idle || self.away {
                 self.linger.may_close(now, true);
             }
             self.bluetooth_policy.clear();
             if !self.input.is_active() {
-                if self.is_bluetooth() && keep_bluetooth_warm && !self.capture_sink_open() {
+                if self.is_bluetooth() && keep_bluetooth_warm {
                     self.input.request_open();
                 } else {
                     self.input.request_recovery();

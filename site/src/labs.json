@@ -1,19 +1,6 @@
 {
   "labs": [
     {
-      "added": "2026-10-30",
-      "group": "dictation",
-      "groupTitle": "Dictation",
-      "id": "live-text",
-      "oses": [
-        "macos",
-        "windows",
-        "linux"
-      ],
-      "summary": "Show your words next to the small recording indicator (Dictation HUD) as you speak, before the text is pasted",
-      "title": "Live text"
-    },
-    {
       "added": "2026-11-20",
       "group": "dictation",
       "groupTitle": "Dictation",
@@ -601,17 +588,6 @@
       ],
       "summary": "On GNOME, float the recording offer and the small recording indicator over your call. Works only while XWayland is already running",
       "title": "Call recording controls on GNOME"
-    },
-    {
-      "added": "2026-11-08",
-      "group": "annotate",
-      "groupTitle": "Annotate",
-      "id": "gnome-annotate",
-      "oses": [
-        "linux"
-      ],
-      "summary": "On GNOME, show Annotate's recording controls and drawing over your screen. Works only while XWayland is already running. Esc can't stop drawing there, so use the pen button or let go of the Annotate key.",
-      "title": "Annotate on GNOME"
     },
     {
       "added": "2026-11-07",

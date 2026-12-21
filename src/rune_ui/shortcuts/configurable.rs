@@ -7,16 +7,11 @@ use super::{Entry, Ui};
 use crate::app_settings::{HotkeyBinding, MAX_EXTRA_DICTATION_SHORTCUTS};
 use crate::desktop::host::DesktopShortcuts;
 use crate::labs::Feature;
-#[cfg(hex_capture)]
-use crate::policy::{Lock, Policy};
 use crate::rune_ui::platform::Os;
 
 const DICTATION: &str = "Dictation";
 const PASTE: &str = "Paste and recover text";
-const ANNOTATE: &str = "Annotate";
 const MEETINGS: &str = "Meetings";
-const SCREENSHOTS: &str = "Screenshots";
-const SCREEN_RECORDING: &str = "Screen recording";
 
 /// Stable ids and labels for the four dynamic extra-dictation rows.
 const EXTRA_IDS: [&str; MAX_EXTRA_DICTATION_SHORTCUTS] = [
@@ -230,67 +225,18 @@ pub(super) fn append(ui: &Ui, rows: &mut Vec<Entry>) {
     }
 
     // Paste and recover text
-    let paste_keys = keys_for(
-        ui,
-        Some("Paste last dictation"),
-        settings.paste_last_hotkey.as_ref(),
-    );
-    let paste_gesture = if is_mac(ui) { "Tap" } else { "" };
     rows.push(Entry::new(
         "shortcuts-paste-last-dictation",
         PASTE,
         "Paste last dictation",
-        paste_gesture,
-        paste_keys.clone(),
+        "",
+        keys_for(
+            ui,
+            Some("Paste last dictation"),
+            settings.paste_last_hotkey.as_ref(),
+        ),
         "",
     ));
-    if is_mac(ui) {
-        rows.push(Entry::new(
-            "shortcuts-browse-recent-dictations",
-            PASTE,
-            "Browse recent dictations",
-            "Hold",
-            paste_keys,
-            "history paste",
-        ));
-    }
-
-    // Annotate
-    #[cfg(hex_capture)]
-    if annotate_on(ui) {
-        let keys = keys_for(ui, Some("Annotate"), Some(&settings.capture.hotkey));
-        rows.push(Entry::new(
-            "shortcuts-start-or-finish-annotation",
-            ANNOTATE,
-            "Start or finish an annotation",
-            "Tap",
-            keys.clone(),
-            "",
-        ));
-        rows.push(Entry::new(
-            "shortcuts-draw-while-recording",
-            ANNOTATE,
-            "Draw while recording",
-            "Hold",
-            keys,
-            "",
-        ));
-        if enabled(ui, Feature::AnnotateReplay) {
-            rows.push(Entry::new(
-                "shortcuts-replay-annotate",
-                ANNOTATE,
-                "Replay last 15 s",
-                "",
-                settings
-                    .capture
-                    .replay_hotkey
-                    .as_ref()
-                    .map(HotkeyBinding::keycaps)
-                    .unwrap_or_default(),
-                "annotate last 15 seconds replay narrate",
-            ));
-        }
-    }
 
     // Meetings
     if ui.platform.caps.meetings
@@ -308,89 +254,6 @@ pub(super) fn append(ui: &Ui, rows: &mut Vec<Entry>) {
                 settings.meetings.hotkey.as_ref(),
             ),
             "meeting record",
-        ));
-    }
-
-    // Screenshots
-    if enabled(ui, Feature::Screenshots) {
-        rows.push(Entry::new(
-            "shortcuts-screenshot-toolbar",
-            SCREENSHOTS,
-            "Open capture toolbar",
-            "",
-            keys_for(ui, None, Some(&settings.screenshots.hotkey)),
-            "screenshot capture picker",
-        ));
-        if crate::dev_build::is_dev_build() {
-            for (id, action, binding, aliases) in [
-                (
-                    "shortcuts-screenshot-area",
-                    "Capture area",
-                    settings.screenshots.area_hotkey.as_ref(),
-                    "screenshot area",
-                ),
-                (
-                    "shortcuts-screenshot-window",
-                    "Capture window",
-                    settings.screenshots.window_hotkey.as_ref(),
-                    "screenshot window",
-                ),
-                (
-                    "shortcuts-screenshot-screen",
-                    "Capture full screen",
-                    settings.screenshots.screen_hotkey.as_ref(),
-                    "screenshot screen display",
-                ),
-                (
-                    "shortcuts-screenshot-history",
-                    "Show screenshot history",
-                    settings.screenshots.history_hotkey.as_ref(),
-                    "screenshot history overlay",
-                ),
-                (
-                    "shortcuts-screenshot-copy-text",
-                    "Copy text",
-                    settings.screenshots.text_hotkey.as_ref(),
-                    "screenshot ocr text",
-                ),
-            ] {
-                rows.push(Entry::new(
-                    id,
-                    SCREENSHOTS,
-                    action,
-                    "",
-                    keys_for(ui, None, binding),
-                    aliases,
-                ));
-            }
-        }
-        if let Some(binding) = settings.active_screenshot_annotate_hotkey() {
-            rows.push(Entry::new(
-                "shortcuts-screenshot-annotate",
-                SCREENSHOTS,
-                "Start Annotate from unified capture",
-                "",
-                binding.keycaps(),
-                "unified capture annotate",
-            ));
-        }
-    }
-
-    // Screen recording
-    if enabled(ui, Feature::ScreenRecording)
-        && (is_mac(ui) || settings.screenshots.record_save_file)
-    {
-        rows.push(Entry::new(
-            "shortcuts-screen-recording",
-            SCREEN_RECORDING,
-            "Record screen",
-            "",
-            keys_for(
-                ui,
-                Some("Screen recording"),
-                settings.screenshots.record_hotkey.as_ref(),
-            ),
-            "screen recording video movie",
         ));
     }
 }
@@ -472,23 +335,15 @@ fn enabled(ui: &Ui, feature: Feature) -> bool {
         && feature.on(&ui.settings)
         && feature.managed().is_none()
         && match feature {
-            Feature::Screenshots | Feature::MoreDictationShortcuts | Feature::CapsLockDictation => {
-                is_mac(ui)
-            }
-            Feature::Translate | Feature::AnnotateReplay => is_mac(ui) && feature.on_this_os(),
+            Feature::MoreDictationShortcuts | Feature::CapsLockDictation => is_mac(ui),
+            Feature::Translate => is_mac(ui) && feature.on_this_os(),
             Feature::TypedText => ui.platform.caps.os == Os::Linux,
             Feature::TerminalPasteShortcut => {
                 matches!(ui.platform.caps.os, Os::Linux | Os::Windows)
             }
             Feature::TapOrHold => matches!(ui.platform.caps.os, Os::Macos | Os::Linux),
-            Feature::ScreenRecording => cfg!(hex_capture),
             _ => feature.on_this_os(),
         }
-}
-
-#[cfg(hex_capture)]
-fn annotate_on(ui: &Ui) -> bool {
-    ui.settings.capture_on() && !Policy::current().locks(Lock::Annotate)
 }
 
 fn mode_gesture(mode: Trigger) -> &'static str {

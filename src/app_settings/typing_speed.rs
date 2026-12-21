@@ -3,8 +3,8 @@
 //! taken, less the recorded audio. Saved as `typing_wpm`, and kept inside
 //! its range as it loads.
 
-/// How many words a person types a minute by default.
-pub const DEFAULT_TYPING_WPM: u32 = 40;
+/// How many words an average typist types a minute.
+pub const DEFAULT_TYPING_WPM: u32 = 60;
 /// The fastest and slowest typing speed Dictation stats accepts.
 pub const MIN_TYPING_WPM: u32 = 10;
 pub const MAX_TYPING_WPM: u32 = 200;

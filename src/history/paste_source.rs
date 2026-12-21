@@ -157,47 +157,6 @@ impl HistoryStore {
 }
 
 impl super::History {
-    /// A clear (including an empty clear) or retention change invalidates
-    /// a local inference result that has not yet reached the store.
-    #[cfg(hex_capture)]
-    pub(crate) fn cancel_generation(&self) -> Option<u64> {
-        let store = self.synced();
-        (!store.retention.is_off()).then_some(store.cancel_generation)
-    }
-
-    #[cfg(hex_capture)]
-    pub(crate) fn keep_cancelled_words(
-        &self,
-        generation: u64,
-        text: String,
-        audio_ms: u64,
-    ) -> std::io::Result<Option<u64>> {
-        let text = text.trim();
-        let mut store = self.synced();
-        if text.is_empty()
-            || generation != store.cancel_generation
-            || crate::desktop::process_exit::quitting()
-        {
-            return Ok(None);
-        }
-        store.record_result(
-            super::HistoryDraft {
-                kind: HistoryKind::Dictation,
-                raw_text: text.into(),
-                final_text: text.into(),
-                ocr_prompt: None,
-                application: None,
-                processing: None,
-                audio_ms,
-                inference_ms: 0,
-                total_ms: 0,
-                recording: None,
-                model: None,
-            },
-            super::now_ms(),
-            true,
-        )
-    }
     pub(crate) fn paste_rows(&self, count: usize, now: u64) -> Vec<Row> {
         self.synced().paste_rows(count, now)
     }

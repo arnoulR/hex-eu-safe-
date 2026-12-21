@@ -12,10 +12,6 @@ mod group;
 #[cfg(target_os = "macos")]
 mod hud_height;
 mod keys;
-#[cfg(hex_capture)]
-pub(super) mod recording;
-#[cfg(all(target_os = "macos", hex_capture))]
-pub(super) mod screenshots;
 mod signature;
 mod stop_phrase;
 mod store;
@@ -30,8 +26,8 @@ use rune::{El, Icon, TextEdit, Tx, row, text};
 pub(super) use self::store::{page, search_field, tabs};
 use super::controls::{self, Paint};
 use super::icons::{
-    BOOK, CAMERA, CIRCLE_X, CLOCK, FOLDER, GLOBE, KEYBOARD, LANGUAGES, MIC, MOUSE, PANEL, SPARKLES,
-    TERMINAL, TIMER, VOLUME, WAVE,
+    BOOK, CIRCLE_X, CLOCK, GLOBE, KEYBOARD, LANGUAGES, MIC, MOUSE, PANEL, SPARKLES, TERMINAL,
+    TIMER, VOLUME, WAVE,
 };
 use super::sidebar::VOICE_FILTER_ICON;
 use super::{Pane, Ui};
@@ -45,7 +41,6 @@ pub(super) static LABS_ICON: Icon = Icon {
     body: r#"<path d="M6.25 2.5h3.5M6.75 2.5v4L3.2 12.3a.8.8 0 0 0 .7 1.2h8.2a.8.8 0 0 0 .7-1.2L9.25 6.5v-4M4.8 10h6.4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>"#,
 };
 
-/// Screenshots shares Annotate's slot in the combined Capture pane.
 pub(super) fn main_panes(ui: &Ui) -> Vec<Pane> {
     let mut panes = vec![Pane::General];
     if super::shortcuts::available(ui) {
@@ -56,13 +51,7 @@ pub(super) fn main_panes(ui: &Ui) -> Vec<Pane> {
         panes.push(Pane::Modes);
     }
     panes.push(Pane::History);
-    let optional = [
-        Pane::Statistics,
-        Pane::Meetings,
-        #[cfg(hex_capture)]
-        Pane::Annotate,
-        Pane::VoiceFilter,
-    ];
+    let optional = [Pane::Statistics, Pane::Meetings, Pane::VoiceFilter];
     panes.extend(optional.into_iter().filter(|pane| pane.shown(ui)));
     panes
 }
@@ -72,12 +61,10 @@ pub(super) fn order(ui: &Ui) -> Vec<Pane> {
     main_panes(ui)
 }
 
-/// One lab: a Labs feature, or Annotate in capture builds.
+/// One lab: a Labs feature.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Lab {
     Feature(Feature),
-    #[cfg(hex_capture)]
-    Annotate,
 }
 
 impl Lab {
@@ -85,8 +72,6 @@ impl Lab {
     pub(super) fn id(self) -> &'static str {
         match self {
             Self::Feature(feature) => feature.name(),
-            #[cfg(hex_capture)]
-            Self::Annotate => "annotate",
         }
     }
 
@@ -94,8 +79,6 @@ impl Lab {
     fn added(self) -> u32 {
         match self {
             Self::Feature(feature) => feature.added(),
-            #[cfg(hex_capture)]
-            Self::Annotate => 0,
         }
     }
 
@@ -105,16 +88,12 @@ impl Lab {
                 .iter()
                 .position(|known| *known == feature)
                 .unwrap_or(0),
-            #[cfg(hex_capture)]
-            Self::Annotate => 0,
         }
     }
 
     fn audience(self) -> crate::labs::Audience {
         match self {
             Self::Feature(feature) => feature.audience(),
-            #[cfg(hex_capture)]
-            Self::Annotate => crate::labs::Audience::Everyone,
         }
     }
 }
@@ -130,8 +109,6 @@ pub(super) enum Tab {
 /// What the Labs store shows: its search, tab, and chip.
 #[derive(Default)]
 pub(super) struct Store {
-    #[cfg(hex_capture)]
-    recording: recording::State,
     pub(super) search: TextEdit,
     pub(super) tab: Tab,
     /// The chip selected: only this group's labs show.
@@ -160,10 +137,6 @@ pub(super) struct Store {
     /// before release saves it.
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     pub(super) hud_gap: Option<u16>,
-    #[cfg(all(target_os = "macos", hex_capture))]
-    pub(super) jpeg_quality_drag: Option<u32>,
-    #[cfg(all(target_os = "macos", hex_capture))]
-    pub(super) window_padding_drag: Option<u32>,
     /// The lab a `hex://labs/<feature>` link named and when, so its card
     /// shows a focus border for [`FLASH`].
     pub(super) flash: Option<(&'static str, std::time::Instant)>,
@@ -463,11 +436,7 @@ pub(super) fn reveal(ui: &mut Ui, link: &LabsLink, tx: &mut Tx) {
         store.search = TextEdit::new(search.clone());
     }
     let Some(named) = &link.lab else { return };
-    // Dev's Screenshots card owns the companion settings it replaced, so its
-    // old links land there; an id that names no feature (Annotate) stands as
-    // it is.
-    let id =
-        Feature::from_name(named).map_or(named.as_str(), |feature| feature.card_owner().name());
+    let id = named.as_str();
     match shown(ui).into_iter().find(|row| row.lab.id() == id) {
         Some(row) => {
             if link.category.is_none() {
@@ -547,8 +516,7 @@ pub(super) fn offered_labs(ui: &Ui) -> Vec<(Feature, &'static Icon)> {
         .collect()
 }
 
-/// Search only the cards the current store can reveal. This also covers
-/// Annotate's build-specific card without inventing a second feature gate.
+/// Search only the cards the current store can reveal.
 fn find_cards(ui: &Ui) -> impl Iterator<Item = Row> {
     shown(ui).into_iter().filter(|row| !row.locked)
 }
@@ -565,45 +533,14 @@ pub(super) struct SearchEntry {
 }
 
 pub(super) fn search_entries(ui: &Ui) -> impl Iterator<Item = SearchEntry> {
-    find_cards(ui).map(move |row| SearchEntry::for_card(&row, ui.platform.caps.recording_options))
+    find_cards(ui).map(move |row| SearchEntry::for_card(&row))
 }
 
 impl SearchEntry {
-    fn for_card(row: &Row, advanced: bool) -> Self {
-        let (english, english_about) = match row.lab {
-            Lab::Feature(Feature::ScreenRecording) if !advanced => (
-                Feature::ScreenRecording.title(),
-                "Record the screen under the pointer",
-            ),
-            Lab::Feature(feature) => (feature.title(), feature.summary()),
-            #[cfg(hex_capture)]
-            Lab::Annotate => (
-                "Annotate",
-                "Record your screen, draw on it, and talk over it with a shortcut",
-            ),
-        };
+    fn for_card(row: &Row) -> Self {
+        let Lab::Feature(feature) = row.lab;
+        let (english, english_about) = (feature.title(), feature.summary());
         let about = row.about.clone();
-        #[cfg(hex_capture)]
-        let about = match row.lab {
-            Lab::Feature(Feature::ScreenRecording) => {
-                recording::terms(about.into_owned(), advanced).into()
-            }
-            #[cfg(target_os = "macos")]
-            Lab::Feature(Feature::Screenshots) if !row.on && crate::dev_build::is_dev_build() => {
-                format!(
-                    "{} {} {} {} {} {} {} keep screenshot history capture ocr pin markup desktop icons toolbar cursor shortcut",
-                    about,
-                    tr("Capture window"),
-                    tr("Capture full screen"),
-                    tr("Keep capture history"),
-                    tr("Keep screenshot history"),
-                    tr("Quick access"),
-                    tr("Toolbar position")
-                )
-                .into()
-            }
-            _ => about,
-        };
         SearchEntry {
             lab: row.lab,
             title: row.title,
@@ -624,13 +561,6 @@ pub(super) fn reveal_card(ui: &mut Ui, lab: Lab, tx: &mut Tx) {
         },
         tx,
     );
-    // Reveal lands on the card that owns `lab` (dev folds the screenshot
-    // companions into Screenshots), so focus its switch.
-    let lab = match lab {
-        Lab::Feature(feature) => Lab::Feature(feature.card_owner()),
-        #[cfg(hex_capture)]
-        Lab::Annotate => Lab::Annotate,
-    };
     tx.focus(row_key(lab), true);
 }
 
@@ -644,15 +574,7 @@ fn rows(ui: &Ui) -> Vec<Row> {
             lab,
             icon: icon.unwrap_or_else(|| group::icon(group)),
             title: tr(feature.title()),
-            about: if feature == Feature::Screenshots
-                && Feature::UnifiedCapture.card_owner() == feature
-            {
-                tr("Use unified capture to take screenshots or copy text").into()
-            } else if feature == Feature::ScreenRecording && !caps.recording_options {
-                tr("Record the screen under the pointer").into()
-            } else {
-                tr(feature.summary()).into()
-            },
+            about: tr(feature.summary()).into(),
             note: None,
             on: feature.on(settings),
             locked: false,
@@ -686,12 +608,7 @@ fn rows(ui: &Ui) -> Vec<Row> {
             ..voice_filter
         });
     }
-    let live_text = row(Feature::LiveText, Some(&WAVE));
-    rows.push(Row {
-        note: live_text_note(ui),
-        ..live_text
-    });
-    rows.push(row(Feature::FasterLiveText, None));
+    rows.push(row(Feature::FasterLiveText, Some(&WAVE)));
     rows.push(row(Feature::StopPhrase, None));
     if caps.os == super::platform::Os::Linux && ui.platform.wayland {
         let live_typing = row(Feature::LiveTyping, Some(&KEYBOARD));
@@ -864,33 +781,11 @@ fn rows(ui: &Ui) -> Vec<Row> {
             // drive silent navigation with a companion HUD echo.
             rows.push(row(Feature::VoiceRemote, Some(&WAVE)));
             // Hex's session tap takes the shortcut; ScreenCaptureKit shoots.
-            #[cfg(hex_capture)]
-            rows.push(row(Feature::Screenshots, Some(&CAMERA)));
             // Dev gathers the screenshot companions under the Screenshots
             // card; stable keeps a card for each.
-            #[cfg(hex_capture)]
-            for feature in [Feature::ScreenshotAutoClose, Feature::UnifiedCapture] {
-                if feature.card_owner() == feature {
-                    rows.push(row(feature, Some(&CAMERA)));
-                }
-            }
             // macOS 27's SCClipBufferingOutput keeps a rolling 15 s display ring in replayd.
-            #[cfg(hex_capture)]
-            if Feature::AnnotateReplay.on_this_os() {
-                rows.push(row(Feature::AnnotateReplay, Some(Pane::Annotate.icon())));
-            }
             // Hex's session tap hands a finished capsule the capture shortcut.
-            #[cfg(hex_capture)]
-            if ui.platform.scrawl.is_some() {
-                rows.push(row(Feature::AnnotateShortcutPastes, Some(&KEYBOARD)));
-                // Hex's session tap hands the open suggestions their arrow keys.
-                rows.push(row(Feature::AnnotateArrowSuggestions, Some(&KEYBOARD)));
-            }
         }
-    }
-    #[cfg(hex_capture)]
-    if Feature::ScreenRecording.on_this_os() {
-        rows.push(row(Feature::ScreenRecording, Some(&CAMERA)));
     }
     // The ISO section key, left of 1, may be a shortcut with no modifier
     // (Labs › § key alone, Linux and macOS).
@@ -920,10 +815,6 @@ fn rows(ui: &Ui) -> Vec<Row> {
         rows.push(row(Feature::GnomeClipboardRestore, None));
         rows.push(row(Feature::TypedText, Some(&KEYBOARD)));
         rows.push(row(Feature::GnomeMeetingCapsules, None));
-        rows.push(row(Feature::GnomeAnnotate, None));
-        // Wayland's ScreenCast keeps one remembered screen; this one asks for
-        // the monitor under the pointer at each screen capture.
-        rows.push(row(Feature::AnnotatePointerScreen, None));
     }
     // Linux's and Windows' engines transcribe a whole clip on the CPU.
     if caps.os != super::platform::Os::Macos {
@@ -1079,37 +970,6 @@ fn rows(ui: &Ui) -> Vec<Row> {
     if caps.os != super::platform::Os::Macos {
         rows.push(row(Feature::TerminalPasteShortcut, Some(&TERMINAL)));
     }
-    #[cfg(hex_capture)]
-    if ui.platform.scrawl.is_some() {
-        // Every Annotate-group feature carries Lock::Annotate in its managed()
-        // check, so `row` locks them under DisableAnnotate automatically.
-        rows.push(row(Feature::CopyCaptureZip, Some(&FOLDER)));
-        rows.push(row(Feature::AnnotateAgentTools, Some(&TERMINAL)));
-        rows.push(row(Feature::AnnotateAgentInstall, Some(&TERMINAL)));
-        rows.push(row(
-            Feature::AnnotateLastSession,
-            Some(Pane::Annotate.icon()),
-        ));
-        rows.push(row(
-            Feature::AnnotateRepeatSend,
-            Some(Pane::Annotate.icon()),
-        ));
-        let locked = crate::policy::Policy::current().locks(crate::policy::Lock::Annotate);
-        rows.push(Row {
-            lab: Lab::Annotate,
-            icon: Pane::Annotate.icon(),
-            title: tr("Annotate"),
-            about: if locked {
-                super::managed_note().into()
-            } else {
-                tr("Record your screen, draw on it, and talk over it with a shortcut").into()
-            },
-            note: None,
-            on: !locked && ui.settings.capture.enabled,
-            locked,
-            group: Group::Annotate,
-        });
-    }
     rows
 }
 
@@ -1117,7 +977,9 @@ fn rows(ui: &Ui) -> Vec<Row> {
 /// own catalog flag, or a Linux speech engine explicitly set to the CPU
 /// (which never streams). `None` when nothing known would stop it, and for an
 /// imported model, whose streaming is only known once it loads.
-fn live_text_note(ui: &Ui) -> Option<String> {
+/// Why live words may not show with the chosen model, for General's
+/// Show live transcript switch.
+pub(in crate::rune_ui) fn live_text_note(ui: &Ui) -> Option<String> {
     let cpu_engine = ui.platform.caps.os == super::platform::Os::Linux
         && ui.settings.transcription_device == crate::app_settings::TranscriptionDevice::Cpu;
     live_text_note_for(
@@ -1163,16 +1025,7 @@ fn live_text_note_for(
 }
 
 fn flip(ui: &mut Ui, lab: Lab) {
-    let feature = match lab {
-        Lab::Feature(feature) => feature,
-        #[cfg(hex_capture)]
-        Lab::Annotate => {
-            if ui.settings.capture.enabled {
-                group::keep_open(ui, Group::Annotate);
-            }
-            return super::scrawl::toggle(ui);
-        }
-    };
+    let Lab::Feature(feature) = lab;
     if feature.managed().is_some() {
         return;
     }
@@ -1227,8 +1080,6 @@ fn flip(ui: &mut Ui, lab: Lab) {
             ui.ask(super::platform::PlatformRequest::SystemAudio);
         }
         // Both the featured card and its normal row toggle through `flip`.
-        #[cfg(all(target_os = "macos", hex_capture))]
-        Feature::LocalOcr if on => super::screen_recording::request(),
         _ => {}
     }
 }
@@ -1349,14 +1200,6 @@ fn extras(ui: &Ui, p: Paint, entry: &Row, layer: &mut Vec<El>) -> Option<El> {
         ),
         // Wayland reports no file drags, so its card offers the file dialog.
         Lab::Feature(Feature::DropTranscribe) => Some(super::drop_transcribe::card(p)),
-        #[cfg(all(target_os = "macos", hex_capture))]
-        Lab::Feature(Feature::Screenshots) => Some(screenshots::body(ui, p)),
-        #[cfg(hex_capture)]
-        Lab::Feature(Feature::ScreenRecording) => Some(recording::card(ui, p)),
-        #[cfg(all(target_os = "macos", hex_capture))]
-        Lab::Feature(Feature::LocalOcr) => {
-            super::screen_recording::row(ui, p, "local-ocr-screen-recording")
-        }
         _ => None,
     }
 }

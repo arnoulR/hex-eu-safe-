@@ -34,8 +34,6 @@ const VERSION: u32 = 2;
 const MAX_FRAME: usize = 128 * 1024;
 const IO_TIMEOUT: Duration = Duration::from_secs(2);
 const CLIENTS: usize = 8;
-/// A send waits for the router's answer (it waits 8 s itself).
-const SEND_WAIT: Duration = Duration::from_secs(10);
 const UNIT: &str = "hex.service";
 /// How long a launch waits for a started unit's socket. `Type=notify`
 /// units are ready when `systemctl start` returns; units an older installer
@@ -51,24 +49,6 @@ pub(crate) enum Request {
         show: bool,
         session: Session,
     },
-    /// `hex annotate start|stop|cancel`.
-    Capture(crate::control::ScrawlCaptureAction),
-    /// `hex annotate send`: the listener's router sends it and says how.
-    CaptureSend {
-        capture: String,
-        to: Option<String>,
-        always: bool,
-    },
-    /// `hex annotate undo`: takes the newest send back.
-    CaptureUndo,
-    /// `hex annotate draw`: the pen on or off, as the capsule's pen.
-    CaptureDraw,
-    /// `hex annotate start --area`: records that area (X11).
-    CaptureArea {
-        rect: [f64; 4],
-    },
-    /// `hex annotate status`: what the listener's capture host reports.
-    CaptureStatus,
     Status,
 }
 
@@ -545,77 +525,6 @@ fn connect() -> std::result::Result<UnixStream, RequestError> {
     Ok(stream)
 }
 
-/// `hex capture`'s recording commands, handed to the running listener.
-pub(crate) fn capture(action: crate::control::ScrawlCaptureAction) -> crate::control::ControlReply {
-    use crate::control::{ControlReply, ScrawlCaptureAction};
-    if action == ScrawlCaptureAction::Replay {
-        return ControlReply::error("unsupported", "Annotate replay requires macOS 27 or later");
-    }
-    if action == ScrawlCaptureAction::Status {
-        return match exchange(Request::CaptureStatus, SEND_WAIT) {
-            Ok(reply) => reply
-                .control
-                .unwrap_or_else(|| ControlReply::error("failed", "Hex did not say how it went")),
-            Err(RequestError::NotRunning) => crate::control::cli::not_running(),
-            Err(error) => ControlReply::error("failed", format!("{error}")),
-        };
-    }
-    match request(Request::Capture(action)) {
-        Ok(_) => ControlReply::done("Sent to Hex"),
-        Err(error) => ControlReply::error("failed", format!("{error}")),
-    }
-}
-
-/// `hex annotate send`, carried out by the running Hex's router.
-pub(crate) fn capture_send(
-    capture: String,
-    to: Option<String>,
-    always: bool,
-) -> crate::control::ControlReply {
-    use crate::control::ControlReply;
-    let sent = exchange(
-        Request::CaptureSend {
-            capture,
-            to,
-            always,
-        },
-        SEND_WAIT,
-    );
-    match sent {
-        Ok(reply) => reply
-            .control
-            .unwrap_or_else(|| ControlReply::error("failed", "Hex did not say how it went")),
-        Err(error) => ControlReply::error("failed", format!("{error}")),
-    }
-}
-
-/// `hex annotate start --area`: the running Hex records that area.
-pub(crate) fn capture_area(rect: [f64; 4]) -> crate::control::ControlReply {
-    use crate::control::ControlReply;
-    match request(Request::CaptureArea { rect }) {
-        Ok(_) => ControlReply::done("Sent to Hex"),
-        Err(error) => ControlReply::error("failed", format!("{error}")),
-    }
-}
-
-/// `hex annotate draw`: drawing on or off in the running Hex.
-pub(crate) fn capture_draw() -> crate::control::ControlReply {
-    use crate::control::ControlReply;
-    match request(Request::CaptureDraw) {
-        Ok(_) => ControlReply::done("Drawing on or off; it starts a recording when none records"),
-        Err(error) => ControlReply::error("failed", format!("{error}")),
-    }
-}
-
-/// `hex annotate undo`: the running Hex takes its newest send back.
-pub(crate) fn capture_undo() -> crate::control::ControlReply {
-    use crate::control::ControlReply;
-    match request(Request::CaptureUndo) {
-        Ok(_) => ControlReply::done("Asked Hex to take the newest send back"),
-        Err(error) => ControlReply::error("failed", format!("{error}")),
-    }
-}
-
 /// Before `hex restart`: the unit restarts into this desktop's session
 /// (without a desktop, over SSH, the one Hex last ran in).
 pub(crate) fn prepare_restart() -> Result<()> {
@@ -623,23 +532,6 @@ pub(crate) fn prepare_restart() -> Result<()> {
         write_session_environment()?;
     }
     Ok(())
-}
-
-/// `hex annotate status`, asked of the listener's capture host.
-pub(crate) fn capture_status() -> crate::control::ControlReply {
-    use crate::control::ControlReply;
-    let (sender, receiver) = mpsc::sync_channel(1);
-    if let Err(error) =
-        crate::capture_host::send_to_listener(crate::capture_host::CaptureControl::Reply(
-            crate::control::ScrawlCaptureAction::Status,
-            sender,
-        ))
-    {
-        return ControlReply::error("not-ready", format!("{error:#}"));
-    }
-    receiver
-        .recv_timeout(SEND_WAIT / 2)
-        .unwrap_or_else(|_| ControlReply::error("unavailable", "the listener didn't answer"))
 }
 
 /// Whether a Hex instance answers on the single-instance socket, whatever
@@ -816,39 +708,6 @@ fn serve_client(
                 } else {
                     Ok(())
                 }
-            }
-            Request::Capture(action) => crate::capture_host::send_to_listener(
-                crate::capture_host::CaptureControl::Scrawl(action),
-            ),
-            Request::CaptureSend {
-                capture,
-                to,
-                always,
-            } => {
-                answer = Some(
-                    crate::capture_host::send_capture(&capture, to, always)
-                        .unwrap_or_else(crate::control::ControlReply::from),
-                );
-                Ok(())
-            }
-            Request::CaptureDraw => {
-                crate::capture_host::send_to_listener(crate::capture_host::CaptureControl::Draw)
-            }
-            Request::CaptureArea { rect } => {
-                crate::capture_host::send_to_listener(crate::capture_host::CaptureControl::Command(
-                    crate::capture_host::CaptureCommand::Start(
-                        crate::capture_host::CaptureTarget::Area { rect },
-                    ),
-                ))
-            }
-            Request::CaptureUndo => {
-                crate::capture_host::send_to_listener(crate::capture_host::CaptureControl::Command(
-                    crate::capture_host::CaptureCommand::Undo,
-                ))
-            }
-            Request::CaptureStatus => {
-                answer = Some(capture_status());
-                Ok(())
             }
             Request::Status => Ok(()),
         };

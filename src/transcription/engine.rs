@@ -10,7 +10,6 @@
 use std::collections::VecDeque;
 mod held_model;
 mod idle;
-mod model_lease;
 #[cfg(not(target_os = "macos"))]
 mod ocr;
 pub(crate) mod pause_casing;
@@ -23,7 +22,6 @@ mod yielding;
 pub(crate) use held_model::{
     HeldModel, held, timestamp_level, transcribe_clip, transcribe_clip_timed,
 };
-pub(crate) use model_lease::{dictation_transcribing, wait_for_dictation_transcription};
 pub use pause_chunks::PauseChunks;
 #[cfg(all(test, target_os = "macos"))]
 pub(crate) use pause_chunks::trim_leading_silence;
@@ -512,7 +510,7 @@ impl TranscriptionEngine {
             stalled,
             requests,
             live_text: || {
-                crate::labs::live_text()
+                crate::app_settings::indicator_live_text()
                     || crate::labs::stop_phrase()
                     || crate::dictation::live_text::demanded()
             },
@@ -573,13 +571,6 @@ impl TranscriptionEngine {
             model_streams: true,
         };
         (engine, receiver)
-    }
-
-    /// Marks dictation as holding the model, as a live stream or a finish
-    /// does, for a capture's words to wait on (the macOS capture path).
-    #[cfg(all(test, target_os = "macos"))]
-    pub(crate) fn set_dictating_for_test(&self, dictating: bool) {
-        self.dictating.store(dictating, Ordering::Release);
     }
 
     #[cfg(test)]
@@ -3531,45 +3522,6 @@ mod tests {
 #[cfg(test)]
 mod rolling_priority_tests {
     use super::*;
-
-    /// A programmatic dictation records with no live stream, so the engine is
-    /// idle; capture words must transcribe at once instead of waiting out a
-    /// capture that has not asked the engine for anything.
-    #[cfg(target_os = "macos")]
-    #[test]
-    fn a_capture_that_only_records_does_not_hold_capture_words() {
-        #[cfg(target_os = "macos")]
-        let _recording = crate::audio::recording_environment::CaptureMarker::new();
-        assert!(dictation_busy(), "the capture is recording");
-        let started = Instant::now();
-        assert!(wait_for_dictation_transcription(Duration::from_secs(5)));
-        assert!(
-            started.elapsed() < Duration::from_millis(500),
-            "capture words waited {:?} for a recording-only capture",
-            started.elapsed()
-        );
-    }
-
-    /// A live stream or a finish holds the model: capture words wait for it.
-    #[test]
-    fn capture_words_wait_while_dictation_transcribes() {
-        let (engine, _commands) = TranscriptionEngine::for_test();
-        let engine = Arc::new(engine);
-        engine.share();
-        engine.dictating.store(true, Ordering::Release);
-        let released = engine.dictating.clone();
-        let writer = thread::spawn(move || {
-            thread::sleep(Duration::from_millis(120));
-            released.store(false, Ordering::Release);
-        });
-        let started = Instant::now();
-        assert!(wait_for_dictation_transcription(Duration::from_secs(5)));
-        assert!(
-            started.elapsed() >= Duration::from_millis(120),
-            "capture words did not wait for the dictation"
-        );
-        writer.join().unwrap();
-    }
 
     #[test]
     fn asynchronous_capture_work_uses_the_background_generation_and_refusal() {

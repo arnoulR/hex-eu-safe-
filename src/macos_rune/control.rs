@@ -103,67 +103,6 @@ impl Pump {
                 });
                 None
             }
-            #[cfg(hex_capture)]
-            ControlCommand::ScrawlCapture { action } => {
-                background(reply, move || {
-                    listener_ready(&runtime)?;
-                    ask(&runtime, |reply| RecognitionControl::ScrawlCapture {
-                        action,
-                        reply,
-                    })
-                });
-                None
-            }
-            #[cfg(hex_capture)]
-            ControlCommand::ScrawlCaptureList { limit } => {
-                background(reply, move || crate::capture_host::list_captures(limit));
-                None
-            }
-            #[cfg(hex_capture)]
-            ControlCommand::ScrawlCaptureShow { capture } => {
-                background(reply, move || crate::capture_host::show_capture(&capture));
-                None
-            }
-            #[cfg(hex_capture)]
-            ControlCommand::ScrawlCaptureSend {
-                capture,
-                to,
-                always,
-            } => {
-                background(reply, move || {
-                    listener_ready(&runtime)?;
-                    crate::capture_host::send_capture(&capture, to, always)
-                });
-                None
-            }
-            #[cfg(hex_capture)]
-            ControlCommand::ScrawlCaptureUndo => {
-                background(reply, move || {
-                    listener_ready(&runtime)?;
-                    ask(&runtime, |reply| RecognitionControl::CaptureCommand {
-                        command: crate::capture_host::CaptureCommand::Undo,
-                        reply,
-                    })
-                });
-                None
-            }
-            #[cfg(hex_capture)]
-            ControlCommand::ScrawlCaptureRoute { capture } => {
-                background(reply, move || {
-                    crate::capture_host::explain_capture(&capture)
-                });
-                None
-            }
-            #[cfg(not(hex_capture))]
-            ControlCommand::ScrawlCapture { .. }
-            | ControlCommand::ScrawlCaptureList { .. }
-            | ControlCommand::ScrawlCaptureShow { .. }
-            | ControlCommand::ScrawlCaptureSend { .. }
-            | ControlCommand::ScrawlCaptureUndo
-            | ControlCommand::ScrawlCaptureRoute { .. } => Some(ControlReply::error(
-                "unsupported",
-                "this build has no capture engine: it is a build option (`--features capture`), off in public builds",
-            )),
             ControlCommand::Dictation { .. } | ControlCommand::PasteLast => {
                 unreachable!("listener_command answers it")
             }
@@ -171,7 +110,6 @@ impl Pump {
                 "unsupported",
                 "Transform typed text is Linux only",
             )),
-            ControlCommand::Screenshot { pick } => screenshot(pick, reply),
             ControlCommand::MeetingRecord { title } => self.meeting(false, title, None, reply),
             ControlCommand::MeetingStop { id } => self.meeting(true, None, id.as_deref(), reply),
             ControlCommand::MeetingDelete { id } => {
@@ -660,44 +598,6 @@ fn listener_command(
 }
 
 /// Answers `reply` from a thread; a dropped reply reads as `control-unavailable`.
-/// `hex screenshot` uses the same output choices as the shortcut.
-/// With `pick`, open the picker instead.
-fn screenshot(pick: bool, reply: &SyncSender<ControlResponse>) -> Option<ControlReply> {
-    #[cfg(hex_capture)]
-    {
-        if !crate::labs::screenshots() {
-            return Some(ControlReply::error(
-                "disabled",
-                "Labs › Screenshots is off; turn it on with `hex settings set labs.screenshots on`",
-            ));
-        }
-        if pick {
-            return Some(if crate::screenshots::begin() {
-                ControlReply::done("Opened the screenshot picker")
-            } else {
-                ControlReply::unchanged("The screenshot picker is already open")
-            });
-        }
-        background(reply, || {
-            crate::screenshots::shoot_display()
-                .map(|path| match path {
-                    Some(path) => ControlReply::done(path.display().to_string()),
-                    None => ControlReply::done("Screenshot captured"),
-                })
-                .map_err(|error| ControlError::new("failed", format!("{error:#}")))
-        });
-        None
-    }
-    #[cfg(not(hex_capture))]
-    {
-        let _ = (pick, reply);
-        Some(ControlReply::error(
-            "unsupported",
-            "this build has no screenshots",
-        ))
-    }
-}
-
 fn background(
     reply: &SyncSender<ControlResponse>,
     work: impl FnOnce() -> Result<ControlReply, ControlError> + Send + 'static,

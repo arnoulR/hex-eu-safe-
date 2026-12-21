@@ -1,7 +1,8 @@
 //! Statistics: the person's dictations by week, month, or all
 //! time. The header switches the span; the page shows the headline numbers,
-//! the typing speed time saved is measured against, words per day, the apps
-//! dictations went to, and the hours they land in. It reads the owner-only
+//! words per day, the apps dictations went to, and the hours they land in,
+//! each bar with its number. Time saved is measured against typing at
+//! [`TYPING_WPM`]. It reads the owner-only
 //! records [`crate::statistics::store`] writes; nothing leaves the computer.
 
 use std::time::SystemTime;
@@ -10,22 +11,25 @@ use chrono::NaiveDate;
 use rune::{Align, El, col, el, row, text};
 use rune_kit::Progress;
 
-use super::controls::{
-    METRICS, Paint, card_surface, page, section, section_with, segmented, setting_row,
-};
-use super::history::heatmap;
+use super::controls::{METRICS, Paint, card_surface, page, section, section_with, segmented};
 use super::icons::CHART;
 use super::list_detail::empty_state;
-use super::lists::inline_slider;
 use super::meetings::length;
 use super::{Pane, Ui, settings_body};
 use crate::desktop::i18n::numbers;
-use crate::desktop::i18n::{tr, tr_fill, tr_named};
+use crate::desktop::i18n::{clock_time, tr, tr_fill, tr_named};
 use crate::statistics::{Period, Record, Summary, UNKNOWN_APP, store};
 
-/// The words chart's height and the gap between its bars.
-const CHART_HEIGHT: f32 = 64.0;
-const BAR_GAP: f32 = 3.0;
+/// The typing speed time saved is measured against: an average typist's.
+pub(in crate::rune_ui) const TYPING_WPM: u32 = 60;
+/// A chart's bar area, the room over it for the bars' numbers, and the gap
+/// between bars.
+const CHART_HEIGHT: f32 = 96.0;
+const VALUE_HEIGHT: f32 = 18.0;
+const BAR_GAP: f32 = 4.0;
+/// The most bars a chart labels each of; a longer chart labels only its
+/// highest and current bars, and every seventh bar's day.
+const MAX_LABELLED_BARS: usize = 24;
 /// The most bars the words chart draws before it sums days into weeks, and
 /// weeks into months.
 const MAX_BARS: usize = 62;
@@ -44,8 +48,6 @@ pub(in crate::rune_ui) struct StatisticsPane {
     stamp: Option<(SystemTime, u64)>,
     /// A scene's fixed day and records: never reloaded from disk.
     fixture: Option<NaiveDate>,
-    /// The typing speed while its slider drags.
-    typing_drag: Option<u32>,
 }
 
 impl Default for StatisticsPane {
@@ -55,7 +57,6 @@ impl Default for StatisticsPane {
             records: Vec::new(),
             stamp: None,
             fixture: None,
-            typing_drag: None,
         }
     }
 }
@@ -143,26 +144,15 @@ pub(in crate::rune_ui) fn pane(ui: &Ui, p: Paint) -> El {
         );
     }
     let summary = Summary::new(&state.records, state.period, state.today());
-    let typing_wpm = state
-        .typing_drag
-        .unwrap_or_else(|| crate::app_settings::clamp_typing_wpm(ui.settings.typing_wpm));
-    let mut content = page(p, "statistics-content")
-        .child(tiles(p, &summary, typing_wpm))
-        .child(typing_speed(p, typing_wpm));
+    let mut content = page(p, "statistics-content").child(tiles(p, &summary));
     if let Some(words) = words_chart(p, &summary) {
         content = content.child(words);
     }
     if let Some(apps) = top_apps(p, &summary) {
         content = content.child(apps);
     }
-    let hours = summary.hours.map(|count| count as u64);
-    if let Some(chart) = heatmap::hours(p, &hours, None) {
-        content = content.child(section(
-            p,
-            "statistics-hours",
-            tr("Dictations by hour"),
-            vec![padded(chart)],
-        ));
+    if let Some(hours) = hours_chart(p, &summary) {
+        content = content.child(hours);
     }
     settings_body(p, "statistics-scroll", content)
 }
@@ -196,7 +186,7 @@ fn minutes(minutes: f64) -> String {
 }
 
 /// The six headline numbers, two rows of three tiles.
-fn tiles(p: Paint, summary: &Summary, typing_wpm: u32) -> El {
+fn tiles(p: Paint, summary: &Summary) -> El {
     let change = summary.words_change_percent().map(|percent| {
         let percent = signed_percent(percent);
         match summary.period {
@@ -229,9 +219,9 @@ fn tiles(p: Paint, summary: &Summary, typing_wpm: u32) -> El {
         ("wpm", wpm, tr("Words per minute"), None),
         (
             "time-saved",
-            minutes(summary.saved_minutes(f64::from(typing_wpm))),
+            minutes(summary.saved_minutes(f64::from(TYPING_WPM))),
             tr("Time saved"),
-            None,
+            Some(tr_fill("vs. typing at {} wpm", &TYPING_WPM.to_string())),
         ),
         (
             "streak",
@@ -292,37 +282,130 @@ fn tile(p: Paint, key: &str, value: &str, label: &str, note: Option<&str>) -> El
         }))
 }
 
-/// The typing speed time saved is measured against, saved as `typing_wpm`.
-fn typing_speed(p: Paint, typing_wpm: u32) -> El {
-    use crate::app_settings::{MAX_TYPING_WPM, MIN_TYPING_WPM};
-    let range = (MAX_TYPING_WPM - MIN_TYPING_WPM) as f32;
-    let value = (typing_wpm - MIN_TYPING_WPM) as f32 / range;
-    let slider = inline_slider(
-        p,
-        "statistics-typing-speed",
-        tr("Typing speed"),
-        value,
-        tr_fill("{} wpm", &typing_wpm.to_string()),
-        160.0,
-        move |ui: &mut Ui, position: f32, done: bool| {
-            let wpm = crate::app_settings::clamp_typing_wpm(
-                (MIN_TYPING_WPM as f32 + position.clamp(0.0, 1.0) * range).round() as u32,
-            );
-            ui.statistics.typing_drag = (!done).then_some(wpm);
-            if done {
-                ui.update(|settings| settings.typing_wpm = wpm);
-            }
+/// One bar of a chart: its value, the label under it, and whether it is
+/// the bar the chart points out (today, or the busiest hour).
+struct Bar {
+    value: u64,
+    axis: Option<String>,
+    current: bool,
+}
+
+/// A bar chart whose bars carry their numbers: every bar's value over it
+/// when they fit, else only the highest and the current one, and the labels
+/// under the axis.
+fn bar_chart(p: Paint, key: &str, label: String, bars: &[Bar]) -> Option<El> {
+    let peak = bars
+        .iter()
+        .map(|bar| bar.value)
+        .max()
+        .filter(|peak| *peak > 0)?;
+    let every_value = bars.len() <= MAX_LABELLED_BARS;
+    let peak_index = bars.iter().rposition(|bar| bar.value == peak);
+    let columns = bars.iter().enumerate().fold(
+        row()
+            .key("bars")
+            .role("img")
+            .label(label)
+            .w_full()
+            .h(CHART_HEIGHT + VALUE_HEIGHT)
+            .gap(BAR_GAP)
+            .items_end(),
+        |columns, (index, bar)| {
+            let labelled =
+                bar.value > 0 && (every_value || bar.current || Some(index) == peak_index);
+            columns.child(column(p, index, bar, peak, labelled))
         },
     );
-    card_surface(p, "statistics-typing").child(setting_row(
-        p,
-        "typing",
-        tr("Typing speed"),
-        Some(tr(
-            "Time saved compares dictating with typing at this speed",
-        )),
-        slider,
-    ))
+    let axis_labels = bars.iter().enumerate().fold(
+        row().key("axis-labels").w_full().gap(BAR_GAP).a11y_hidden(),
+        |labels, (index, bar)| {
+            labels.child(
+                row()
+                    .key(format!("tick-{index}"))
+                    .grow(1.0)
+                    .shrink()
+                    .min_w(0.0)
+                    .justify_center()
+                    .children(bar.axis.as_ref().map(|axis| {
+                        text(axis.clone())
+                            .key("tick")
+                            .font(p.tabular(p.meta()))
+                            .color(if bar.current { p.text() } else { p.muted() })
+                    })),
+            )
+        },
+    );
+    Some(
+        col()
+            .key(key.to_owned())
+            .gap(6.0)
+            .child(columns)
+            .child(
+                el().key("axis")
+                    .w_full()
+                    .h(p.hair)
+                    .fill(p.k.c.border_muted)
+                    .a11y_hidden(),
+            )
+            .child(axis_labels),
+    )
+}
+
+/// One bar under its number, its height against the chart's highest bar.
+fn column(p: Paint, index: usize, bar: &Bar, peak: u64, labelled: bool) -> El {
+    let height = if bar.value == 0 {
+        0.0
+    } else {
+        // Any value is at least a visible sliver.
+        ((bar.value as f32 / peak as f32) * CHART_HEIGHT).max(2.0)
+    };
+    col()
+        .key(format!("bar-{index}"))
+        .grow(1.0)
+        .shrink()
+        .min_w(0.0)
+        .h_full()
+        .justify_end()
+        .items_center()
+        .gap(4.0)
+        .a11y_hidden()
+        .children(labelled.then(|| {
+            text(numbers::grouped(bar.value))
+                .key("value")
+                .font(p.tabular(p.meta()))
+                .color(if bar.current { p.text() } else { p.muted() })
+        }))
+        .child(
+            el().key("fill")
+                .w_full()
+                .h(height)
+                .radius(p.k.radius.xs)
+                .fill(if bar.current { p.accent() } else { p.faint() }),
+        )
+}
+
+/// A day's short name, or "Today".
+fn weekday(day: NaiveDate, today: NaiveDate) -> String {
+    use chrono::Datelike;
+    if day == today {
+        return tr("Today").to_owned();
+    }
+    tr(match day.weekday() {
+        chrono::Weekday::Mon => "Mon",
+        chrono::Weekday::Tue => "Tue",
+        chrono::Weekday::Wed => "Wed",
+        chrono::Weekday::Thu => "Thu",
+        chrono::Weekday::Fri => "Fri",
+        chrono::Weekday::Sat => "Sat",
+        chrono::Weekday::Sun => "Sun",
+    })
+    .to_owned()
+}
+
+/// A day as its day and month in numbers, `14.10.`
+fn day_month(day: NaiveDate) -> String {
+    use chrono::Datelike;
+    format!("{}.{}.", day.day(), day.month())
 }
 
 /// Words per day over the span, today's bar in the accent colour. A long
@@ -336,41 +419,52 @@ fn words_chart(p: Paint, summary: &Summary) -> Option<El> {
     } else {
         (30, tr("Words per month"))
     };
-    // Buckets end today, so the last bar is always the current one.
-    let mut buckets: Vec<usize> = daily
+    // Buckets end today, so the last bar is always the current one; each is
+    // named by its first day.
+    let mut buckets: Vec<(NaiveDate, usize)> = daily
         .rchunks(size)
-        .map(|chunk| chunk.iter().map(|(_, words)| words).sum())
+        .filter_map(|chunk| {
+            let first = chunk.first()?.0;
+            Some((first, chunk.iter().map(|(_, words)| words).sum()))
+        })
         .collect();
     buckets.reverse();
-    let peak = buckets.iter().copied().max().filter(|peak| *peak > 0)?;
-    let today = daily.last().map_or(0, |(_, words)| *words);
+    let today = summary.today;
+    let count = buckets.len();
+    let last = count.saturating_sub(1);
+    let bars: Vec<Bar> = buckets
+        .iter()
+        .enumerate()
+        .map(|(index, (day, words))| {
+            let axis = if size == 1 && count <= MAX_LABELLED_BARS {
+                Some(weekday(*day, today))
+            } else if (last - index).is_multiple_of(7) {
+                // Every seventh bar back from the current one.
+                Some(if index == last && size == 1 {
+                    tr("Today").to_owned()
+                } else {
+                    day_month(*day)
+                })
+            } else {
+                None
+            };
+            Bar {
+                value: *words as u64,
+                axis,
+                current: index == last,
+            }
+        })
+        .collect();
+    let today_words = daily.last().map_or(0, |(_, words)| *words);
     let best = summary.best_day().map_or(0, |(_, words)| words);
     let label = tr_named(
         "Words per day: {today} today, {best} on the best day",
         &[
-            ("today", &numbers::grouped(today as u64)),
+            ("today", &numbers::grouped(today_words as u64)),
             ("best", &numbers::grouped(best as u64)),
         ],
     );
-    let last = buckets.len().saturating_sub(1);
-    let bars = buckets.iter().enumerate().fold(
-        row()
-            .key("bars")
-            .role("img")
-            .label(label)
-            .w_full()
-            .h(CHART_HEIGHT)
-            .gap(BAR_GAP)
-            .items_end(),
-        |bars, (index, words)| bars.child(bar(p, index, *words, peak, index == last)),
-    );
-    let chart = col().key("words").gap(6.0).child(bars).child(
-        el().key("axis")
-            .w_full()
-            .h(p.hair)
-            .fill(p.k.c.border_muted)
-            .a11y_hidden(),
-    );
+    let chart = bar_chart(p, "words", label, &bars)?;
     let accessory = text(period_description(summary.period))
         .key("span")
         .font(p.meta())
@@ -384,21 +478,42 @@ fn words_chart(p: Paint, summary: &Summary) -> Option<El> {
     ))
 }
 
-/// One bar: its height against the span's busiest bar.
-fn bar(p: Paint, index: usize, words: usize, peak: usize, current: bool) -> El {
-    let height = if words == 0 {
-        0.0
-    } else {
-        // Any word is at least a visible sliver.
-        ((words as f32 / peak as f32) * CHART_HEIGHT).max(2.0)
-    };
-    el().key(format!("bar-{index}"))
-        .grow(1.0)
-        .shrink()
-        .h(height)
-        .radius(p.k.radius.xs)
-        .fill(if current { p.accent() } else { p.faint() })
-        .a11y_hidden()
+/// Dictations in each hour of the day, the busiest in the accent colour.
+fn hours_chart(p: Paint, summary: &Summary) -> Option<El> {
+    let busiest = summary
+        .hours
+        .iter()
+        .enumerate()
+        .max_by_key(|(hour, count)| (**count, std::cmp::Reverse(*hour)))
+        .filter(|(_, count)| **count > 0)
+        .map(|(hour, _)| hour)?;
+    let bars: Vec<Bar> = summary
+        .hours
+        .iter()
+        .enumerate()
+        .map(|(hour, count)| Bar {
+            value: *count as u64,
+            axis: (hour % 6 == 0).then(|| clock_time(hour as u32, 0)),
+            current: hour == busiest,
+        })
+        .collect();
+    let busiest_at = clock_time(busiest as u32, 0);
+    let label = tr_named(
+        "Dictations by hour: busiest at {hour}",
+        &[("hour", &busiest_at)],
+    );
+    let chart = bar_chart(p, "hours", label, &bars)?;
+    let accessory = text(tr_fill("Busiest at {}", &busiest_at))
+        .key("busiest")
+        .font(p.meta())
+        .color(p.muted());
+    Some(section_with(
+        p,
+        "statistics-hours",
+        tr("Dictations by hour"),
+        accessory,
+        vec![padded(chart)],
+    ))
 }
 
 /// The applications dictations went to, each bar against the busiest one.

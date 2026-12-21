@@ -18,6 +18,8 @@ pub(crate) mod overlay_dock;
 pub(crate) mod permission_guide;
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub(crate) mod process_exit;
+#[cfg(target_os = "macos")]
+pub(crate) mod screen_access;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 pub(crate) mod tray_icon;
 pub(crate) mod tray_menu;

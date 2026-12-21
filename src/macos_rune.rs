@@ -558,18 +558,11 @@ pub fn run(shutdown: &'static AtomicBool, listener: ListenerConfig, hidden: bool
     let hud = crate::rune_hud::install(&mut app);
     crate::rune_ui::live_text::install(&mut app, crate::rune_hud::live_text_place);
     crate::voice_remote::hud::install(&mut app, crate::rune_hud::live_text_place);
-    #[cfg(hex_capture)]
-    crate::rune_ui::paste_picker::install(&mut app);
     if crate::labs::Feature::Translate.shipped() {
         crate::rune_ui::translate::install(&mut app);
     }
     // The capture capsule, picker, and ink.
-    #[cfg(hex_capture)]
-    let capture_overlays =
-        Some(crate::rune_ui::capture_capsule::feed::CaptureOverlays::install(&mut app));
     // Labs › Screenshots: its own picker and the thumbnail.
-    #[cfg(hex_capture)]
-    crate::screenshots::install(&mut app);
     // `hex dictation` and `hex paste-last` go straight to the listener; the
     // rest reach the main thread's pump.
     let (pump_calls, pump_call_receiver) = mpsc::sync_channel(8);
@@ -592,8 +585,6 @@ pub fn run(shutdown: &'static AtomicBool, listener: ListenerConfig, hidden: bool
     let pump = Pump {
         window: window.clone(),
         capsules,
-        #[cfg(hex_capture)]
-        capture_overlays,
         runtime: handle,
         shutdown,
         indicator_events,
@@ -618,8 +609,6 @@ pub fn run(shutdown: &'static AtomicBool, listener: ListenerConfig, hidden: bool
     // will-terminate notification finishes there instead.
     DRAIN.set(move || {
         shutdown.store(true, Ordering::Relaxed);
-        #[cfg(hex_capture)]
-        crate::screenshots::shutdown();
         crate::meeting::watcher::wake();
         // The staged bundle swap is atomic and touches no meeting files, so
         // it goes first: it must never wait on a slow controller. A recording
@@ -723,8 +712,6 @@ static DRAIN: crate::desktop::process_exit::Drain = crate::desktop::process_exit
 struct Pump {
     window: rune::AppHandle<Ui>,
     capsules: crate::rune_ui::meeting_capsules::MeetingCapsules,
-    #[cfg(hex_capture)]
-    capture_overlays: Option<crate::rune_ui::capture_capsule::feed::CaptureOverlays>,
     runtime: RuntimeHandle,
     shutdown: &'static AtomicBool,
     indicator_events: Receiver<DictationIndicatorEvent>,
@@ -907,19 +894,6 @@ pub(crate) fn bring_window_forward() {
     with_window(bring_forward);
 }
 
-#[cfg(hex_capture)]
-pub(crate) fn open_paste_history() {
-    with_window(|window| {
-        window.update(crate::rune_ui::show_all_history);
-        bring_forward(window);
-    });
-}
-
-#[cfg(hex_capture)]
-pub(crate) fn open_routing_rules() {
-    with_window(|window| show(window, Destination::RoutingRules));
-}
-
 fn spawn_clipboard_copy(
     what: &'static str,
     render: impl FnOnce() -> Result<String> + Send + 'static,
@@ -1023,10 +997,6 @@ impl Pump {
         if !self.meeting_waiters.is_empty() {
             self.settle_meeting_waiters(None);
         }
-        #[cfg(hex_capture)]
-        if let Some(overlays) = &mut self.capture_overlays {
-            overlays.follow_recordings();
-        }
         if self.status_actions.is_none() {
             return;
         }
@@ -1049,9 +1019,6 @@ impl Pump {
             crate::macos_rune::status_item::update_paste_last(&published.settings);
             crate::macos_rune::status_item::update_software(&published.update_status);
             crate::macos_rune::status_item::update_pause();
-            if menu_open {
-                crate::macos_rune::status_item::update_annotate(&published.settings);
-            }
             self.meeting_dirty = true;
             self.last_published = Some(published);
         }
@@ -1074,9 +1041,6 @@ impl Pump {
             crate::macos_rune::status_item::update_calendar_menu();
             crate::macos_rune::status_item::update_software(&update_status());
             crate::macos_rune::status_item::update_pause();
-            if let Some(published) = &self.last_published {
-                crate::macos_rune::status_item::update_annotate(&published.settings);
-            }
             self.open_menu_at = now + MEETING_MENU_REFRESH;
         }
     }
@@ -1128,16 +1092,6 @@ impl Pump {
             }
             StatusItemAction::CancelModelPreparation => {
                 let _ = self.runtime.send(Request::CancelModel);
-            }
-            StatusItemAction::ToggleAnnotate => {
-                #[cfg(hex_capture)]
-                {
-                    let (reply, _) = std::sync::mpsc::sync_channel(1);
-                    let _ = self.runtime.recognition(RecognitionControl::ScrawlCapture {
-                        action: crate::control::ScrawlCaptureAction::Toggle,
-                        reply,
-                    });
-                }
             }
             StatusItemAction::PasteLast => {
                 let _ = self

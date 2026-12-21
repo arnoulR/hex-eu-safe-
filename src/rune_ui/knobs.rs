@@ -3,9 +3,6 @@
 use super::{El, METRICS, Paint, Ui, sidebar, sidebar_v2};
 use rune_knobs::{Group, Knob, Knobs, Style};
 
-#[cfg(all(target_os = "macos", hex_capture))]
-pub(super) mod recording;
-
 const fn points(name: &'static str, default: f32, min: f32, max: f32) -> Knob {
     Knob::new(name, min, max, default).step(1.0)
 }
@@ -52,8 +49,7 @@ macro_rules! catalog {
                     const KNOBS: &[Knob] = &[$($def),+];
                     Group::new($group, $region, KNOBS)
                 },)+
-                #[cfg(all(target_os = "macos", hex_capture))]
-                recording::GROUP]
+]
             };
             const NEW: &[Group] = {
                 #[allow(non_upper_case_globals)] const $v2: bool = true;
@@ -61,15 +57,10 @@ macro_rules! catalog {
                     const KNOBS: &[Knob] = &[$($def),+];
                     Group::new($group, $region, KNOBS)
                 },)+
-                #[cfg(all(target_os = "macos", hex_capture))]
-                recording::GROUP]
+]
             };
             let groups = if new_layout { NEW } else { CLASSIC };
             // Keep existing picker indices stable. The overlay group is panel-only.
-            #[cfg(all(target_os = "macos", hex_capture))]
-            if !recording::enabled(_ui) {
-                return &groups[..groups.len() - 1];
-            }
             groups
         }
     };
@@ -331,8 +322,6 @@ impl Paint {
 
 pub(super) fn paint(mut p: Paint, ui: &Ui) -> Paint {
     // Publish even when resetting the last knob emptied the map.
-    #[cfg(all(target_os = "macos", hex_capture))]
-    recording::publish(ui);
     if !ui.knobs.values.is_empty() && crate::dev_build::is_local_build() {
         p.tuning = Some(Values::read(&ui.knobs, p.rows_v2));
     }
@@ -489,15 +478,6 @@ fn hover(ui: &mut Ui, hits: Vec<rune::Picked>, tx: &mut rune::Tx) {
                 if meetings::available(ui) && ui.meetings.view == meetings::View::Recordings =>
             {
                 "meetings-search"
-            }
-            #[cfg(all(target_os = "macos", hex_capture))]
-            Pane::Screenshots => "inset/screenshots",
-            #[cfg(hex_capture)]
-            Pane::Annotate
-                if super::scrawl::has_list(ui)
-                    && ui.captures.view == super::scrawl::View::Annotations =>
-            {
-                "inset/captures-list"
             }
             _ => "inset/content",
         };

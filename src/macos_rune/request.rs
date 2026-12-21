@@ -45,11 +45,6 @@ pub(crate) enum ShortcutTarget {
     #[default]
     Dictation,
     PasteLast,
-    #[cfg(hex_capture)]
-    Capture,
-    /// Labs › Annotate last 15 seconds shortcut.
-    #[cfg(hex_capture)]
-    CaptureReplay,
     RawDictation,
     Translate,
     /// Labs › Second dictation shortcut.
@@ -63,18 +58,4 @@ pub(crate) enum ShortcutTarget {
     ExtraDictation(usize),
     /// Toggle mode's cancel shortcut.
     Cancel,
-    /// Opens the capture toolbar.
-    Screenshot,
-    /// Captures a selected area directly (dev builds).
-    ScreenshotArea,
-    /// Labs › Screenshots' window shortcut.
-    ScreenshotWindow,
-    /// Labs › Screenshots' full screen shortcut.
-    ScreenshotScreen,
-    /// Labs › Screenshots' history shortcut.
-    ScreenshotHistory,
-    /// Labs › Screenshots' record shortcut.
-    ScreenshotRecord,
-    /// Labs › Screenshots' text shortcut (dev builds).
-    ScreenshotText,
 }

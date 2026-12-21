@@ -16,9 +16,6 @@ pub mod store;
 
 /// Every day and hour is counted in German time (CET/CEST).
 pub const TIME_ZONE: Tz = Berlin;
-/// The typing speed time saved is measured against when none is set.
-#[cfg_attr(not(test), allow(dead_code))]
-pub const DEFAULT_TYPING_WPM: f64 = 40.;
 /// The group of dictations with no known application. The pane shows it
 /// translated.
 pub const UNKNOWN_APP: &str = "Unknown";

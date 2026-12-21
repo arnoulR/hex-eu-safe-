@@ -308,6 +308,57 @@ mod tests {
     }
 
     #[test]
+    fn a_microphone_key_shortcut_goes_back_to_its_default_while_its_labs_toggle_is_off() {
+        let microphone = HotkeyBinding {
+            modifiers: Default::default(),
+            key: Some(HotkeyKey {
+                code: MICROPHONE_KEY_CODE,
+                label: "Mic".into(),
+            }),
+        };
+        assert_eq!(microphone.uses_microphone_key(), cfg!(target_os = "macos"));
+        assert!(
+            !HotkeyKey::named("f5").is_microphone(),
+            "F5 is not the microphone key"
+        );
+        let with_control = HotkeyBinding {
+            modifiers: super::super::HotkeyModifiers::control_option(),
+            key: Some(HotkeyKey {
+                code: MICROPHONE_KEY_CODE,
+                label: "Mic".into(),
+            }),
+        };
+        assert_eq!(
+            with_control.uses_microphone_key(),
+            cfg!(target_os = "macos")
+        );
+        let mut settings = AppSettings {
+            dictation_hotkey: microphone.clone(),
+            raw_dictation_hotkey: Some(with_control.clone()),
+            cancel_hotkey: microphone.clone(),
+            ..Default::default()
+        };
+        let mut on = settings.clone();
+        on.labs.microphone_key = true;
+        on.repair_microphone_key();
+        assert_eq!(on.dictation_hotkey, microphone);
+        assert_eq!(on.raw_dictation_hotkey, Some(with_control.clone()));
+        assert_eq!(on.cancel_hotkey, microphone);
+        settings.repair_microphone_key();
+        if cfg!(target_os = "macos") {
+            assert!(on.microphone_key_allowed());
+            assert_eq!(settings.dictation_hotkey, HotkeyBinding::default());
+            assert_eq!(settings.raw_dictation_hotkey, None);
+            assert_eq!(settings.cancel_hotkey, HotkeyBinding::cancel_default());
+        } else {
+            assert!(!on.microphone_key_allowed());
+            assert_eq!(settings.dictation_hotkey, microphone);
+            assert_eq!(settings.cancel_hotkey, microphone);
+            assert_eq!(settings.raw_dictation_hotkey, Some(with_control));
+        }
+    }
+
+    #[test]
     fn double_tap_only_on_a_lone_modifier_needs_the_lab() {
         let binding = |key: Option<HotkeyKey>| HotkeyBinding {
             modifiers: HotkeyModifiers::option(),
@@ -536,70 +587,6 @@ mod tests {
         settings.dictation_hotkey = dead_key.clone();
         settings.repair_section_key();
         assert_eq!(settings.dictation_hotkey, dead_key);
-    }
-
-    /// Issue 181: off, a saved microphone-key shortcut goes back to its
-    /// default on macOS, with or without a modifier; with the toggle on,
-    /// either stays.
-    #[test]
-    fn a_microphone_key_shortcut_goes_back_to_its_default_while_its_labs_toggle_is_off() {
-        let microphone = HotkeyBinding {
-            modifiers: Default::default(),
-            key: Some(HotkeyKey {
-                code: MICROPHONE_KEY_CODE,
-                label: "Mic".into(),
-            }),
-        };
-        assert_eq!(microphone.uses_microphone_key(), cfg!(target_os = "macos"));
-        assert!(
-            !HotkeyKey::named("f5").is_microphone(),
-            "F5 is not the microphone key"
-        );
-        let with_control = HotkeyBinding {
-            modifiers: super::super::HotkeyModifiers::control_option(),
-            key: Some(HotkeyKey {
-                code: MICROPHONE_KEY_CODE,
-                label: "Mic".into(),
-            }),
-        };
-        assert_eq!(
-            with_control.uses_microphone_key(),
-            cfg!(target_os = "macos")
-        );
-        let mut settings = AppSettings {
-            dictation_hotkey: microphone.clone(),
-            raw_dictation_hotkey: Some(with_control.clone()),
-            cancel_hotkey: microphone.clone(),
-            screenshots: crate::app_settings::ScreenshotSettings {
-                hotkey: with_control.clone(),
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-        let mut on = settings.clone();
-        on.labs.microphone_key = true;
-        on.repair_microphone_key();
-        assert_eq!(on.dictation_hotkey, microphone);
-        assert_eq!(on.raw_dictation_hotkey, Some(with_control.clone()));
-        assert_eq!(on.cancel_hotkey, microphone);
-        assert_eq!(on.screenshots.hotkey, with_control.clone());
-        settings.repair_microphone_key();
-        if cfg!(target_os = "macos") {
-            assert!(on.microphone_key_allowed());
-            assert_eq!(settings.dictation_hotkey, HotkeyBinding::default());
-            assert_eq!(settings.raw_dictation_hotkey, None);
-            assert_eq!(settings.cancel_hotkey, HotkeyBinding::cancel_default());
-            assert_eq!(
-                settings.screenshots.hotkey,
-                HotkeyBinding::screenshot_default()
-            );
-        } else {
-            assert!(!on.microphone_key_allowed());
-            assert_eq!(settings.dictation_hotkey, microphone);
-            assert_eq!(settings.cancel_hotkey, microphone);
-            assert_eq!(settings.screenshots.hotkey, with_control);
-            assert_eq!(settings.raw_dictation_hotkey, Some(with_control));
-        }
     }
 
     /// A custom cancel key (F13) is no repair's business: every load-time

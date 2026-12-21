@@ -167,11 +167,6 @@ enum OutputJob {
     Skipped {
         sequence: u64,
     },
-    #[cfg(hex_capture)]
-    Recent {
-        ticket: OutputTicket,
-        request: crate::paste::recent::Request,
-    },
     Completed {
         ticket: OutputTicket,
         job_id: DictationJobId,
@@ -182,7 +177,6 @@ enum OutputJob {
     /// Paste Last's text alone. Every macOS build pastes the newest item
     /// through [`Self::Recent`] now, so only a build without `hex_capture`
     /// and the output-order tests still make one.
-    #[cfg_attr(all(hex_capture, not(test)), allow(dead_code))]
     Paste {
         ticket: OutputTicket,
         kind: PasteKind,
@@ -194,8 +188,6 @@ impl OutputJob {
         match self {
             Self::PreparePaste => u64::MAX,
             Self::Skipped { sequence } => *sequence,
-            #[cfg(hex_capture)]
-            Self::Recent { ticket, .. } => ticket.sequence(),
             Self::Completed { ticket, .. } => ticket.sequence(),
             Self::Paste { ticket, .. } => ticket.sequence(),
         }
@@ -204,8 +196,6 @@ impl OutputJob {
     fn disarm_ticket(self) {
         match self {
             Self::PreparePaste | Self::Skipped { .. } => {}
-            #[cfg(hex_capture)]
-            Self::Recent { ticket, .. } => ticket.disarm(),
             Self::Completed { ticket, .. } => ticket.disarm(),
             Self::Paste { ticket, .. } => ticket.disarm(),
         }
@@ -388,14 +378,6 @@ impl DictationWorker {
     pub fn set_started_by_shortcut(&self, by_shortcut: bool) {
         let mut state = self.state.lock().unwrap_or_else(|error| error.into_inner());
         state.started_by_shortcut = by_shortcut;
-    }
-
-    #[cfg(hex_capture)]
-    pub(crate) fn started_by_shortcut(&self) -> bool {
-        self.state
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .started_by_shortcut
     }
 
     /// Hands the clip to the engine at once, so its live stream finishes
@@ -654,34 +636,13 @@ impl DictationWorker {
             .map_err(|_| "dictation worker is unavailable")
     }
 
-    /// Pastes the newest dictation or Annotate capture, as a tap of Paste
-    /// Last does.
+    /// Pastes the newest dictation, as Paste Last does.
     pub fn paste_last(&self) -> Result<(), &'static str> {
-        #[cfg(hex_capture)]
-        return self.paste_recent(crate::paste::recent::Request {
-            id: None,
-            version: Default::default(),
-            target: crate::paste::recent::Target::capture()
-                .ok_or("could not confirm the paste target")?,
-        });
-        #[cfg(not(hex_capture))]
         self.submit_paste(PasteKind::LastTranscript)
     }
 
-    #[cfg(not(hex_capture))]
     fn submit_paste(&self, kind: PasteKind) -> Result<(), &'static str> {
         self.enqueue_paste(kind, |ticket| OutputJob::Paste { ticket, kind })
-    }
-
-    #[cfg(hex_capture)]
-    pub(crate) fn paste_recent(
-        &self,
-        request: crate::paste::recent::Request,
-    ) -> Result<(), &'static str> {
-        self.enqueue_paste(PasteKind::LastTranscript, |ticket| OutputJob::Recent {
-            ticket,
-            request,
-        })
     }
 
     fn enqueue_paste(
@@ -810,17 +771,6 @@ fn run_output_worker(
         for job in ready {
             let event = match job {
                 OutputJob::PreparePaste | OutputJob::Skipped { .. } => continue,
-                #[cfg(hex_capture)]
-                OutputJob::Recent { ticket, request } => {
-                    let result = request
-                        .insert(&mut paster, history.as_ref())
-                        .map_err(|e| e.to_string());
-                    ticket.settle();
-                    WorkerEvent::Pasted {
-                        kind: PasteKind::LastTranscript,
-                        result,
-                    }
-                }
                 job => finish_output(
                     job,
                     &mut |text, mode, audio| paster.paste_with_audio(text, mode, audio),
@@ -919,13 +869,6 @@ fn run_processor_worker(
         }
     }
 }
-
-#[cfg(hex_capture)]
-mod words;
-#[cfg(hex_capture)]
-pub use words::transcribe_with_words;
-#[cfg(all(test, hex_capture))]
-use words::{WORD_CHUNK_SAMPLES, transcribe_in_chunks};
 
 /// Waits for each accepted job's transcript in submission order, then hands
 /// it to processing. The engine thread runs the inference itself.
@@ -1138,8 +1081,6 @@ fn finish_output(
     match job {
         OutputJob::PreparePaste => unreachable!("paste preparation bypasses ordered output"),
         OutputJob::Skipped { .. } => unreachable!("skipped sequences never reach finish_output"),
-        #[cfg(hex_capture)]
-        OutputJob::Recent { .. } => unreachable!("a recent paste uses its own insertion adapter"),
         OutputJob::Completed {
             ticket,
             job_id,
@@ -2506,152 +2447,6 @@ mod tests {
             before_runs[1],
             after_runs[1]
         );
-    }
-
-    #[cfg(hex_capture)]
-    #[test]
-    fn chunked_word_transcription_keeps_word_times_across_chunks() {
-        use crate::transcription::{Transcript, TranscriptSegment};
-        let span = |start_ms, end_ms, text: &str| TranscriptSegment {
-            start_ms,
-            end_ms,
-            text: text.into(),
-        };
-        // Loud audio with explicit 200 ms silent pauses centered at 8 s and 16 s
-        // so quiet-span cuts land on those pauses instead of arbitrary sample edges.
-        let mut samples = vec![0.4; 16_000 * 22];
-        samples[16_000 * 8 - 1_600..16_000 * 8 + 1_600].fill(0.0);
-        samples[16_000 * 16 - 1_600..16_000 * 16 + 1_600].fill(0.0);
-        let mut calls = Vec::new();
-        let merged = transcribe_in_chunks(samples, 16_000 * 10, |chunk| {
-            calls.push(chunk.len());
-            let chunk_index = calls.len();
-            Ok(Transcript {
-                text: format!(" part {chunk_index} "),
-                segments: vec![span(0, 900, " part ")],
-                words: vec![
-                    span(-5, 400, " part"),
-                    span(450, 300, "two"),
-                    span(500, 600, "  "),
-                ],
-            })
-        })
-        .unwrap();
-        assert_eq!(calls.len(), 3);
-        assert!(calls.iter().all(|&len| len <= 16_000 * 10));
-        let second_ms = (calls[0] / 16) as i64;
-        let third_ms = ((calls[0] + calls[1]) / 16) as i64;
-        // Cuts landed inside the silent pauses around 8 s and 16 s.
-        assert!(
-            (7_900..=8_100).contains(&second_ms),
-            "cut 1 at {second_ms} ms"
-        );
-        assert!(
-            (15_900..=16_100).contains(&third_ms),
-            "cut 2 at {third_ms} ms"
-        );
-        assert_eq!(merged.text, "part 1 part 2 part 3");
-        let words = merged
-            .words
-            .iter()
-            .map(|word| (word.start_ms, word.end_ms, word.text.as_str()))
-            .collect::<Vec<_>>();
-        assert_eq!(
-            words,
-            [
-                (0, 400, "part"),
-                (450, 450, "two"),
-                (second_ms, second_ms + 400, "part"),
-                (second_ms + 450, second_ms + 450, "two"),
-                (third_ms, third_ms + 400, "part"),
-                (third_ms + 450, third_ms + 450, "two"),
-            ]
-        );
-        assert_eq!(merged.segments[2].start_ms, third_ms);
-    }
-
-    #[cfg(hex_capture)]
-    #[test]
-    fn word_chunk_cap_never_exceeds_whisper_max_audio_chunk_samples() {
-        let whisper_cap =
-            crate::transcription::models::max_audio_chunk_samples("whisper", 0).unwrap();
-        assert!(
-            WORD_CHUNK_SAMPLES <= whisper_cap,
-            "capture foreground chunks must never exceed Whisper's 30 s single-window cap"
-        );
-        // Even a 30.04 s clip fed into `transcribe_in_chunks` is split so no
-        // chunk exceeds Whisper's 30 s limit.
-        let mut sizes = Vec::new();
-        transcribe_in_chunks(vec![0.1; whisper_cap + 640], WORD_CHUNK_SAMPLES, |chunk| {
-            sizes.push(chunk.len());
-            Ok(crate::transcription::Transcript::default())
-        })
-        .unwrap();
-        assert_eq!(sizes.len(), 2);
-        assert!(sizes.iter().all(|&len| len > 0 && len <= whisper_cap));
-    }
-
-    #[cfg(hex_capture)]
-    #[test]
-    fn word_transcription_is_a_foreground_request_on_the_shared_engine() {
-        use crate::transcription::engine::Command as EngineCommand;
-        let (engine, commands) = TranscriptionEngine::for_test();
-        let engine = Arc::new(engine);
-        let weak = Arc::downgrade(&engine);
-        assert!(
-            transcribe_with_words(&weak, &Default::default(), Vec::new())
-                .unwrap()
-                .words
-                .is_empty()
-        );
-        assert!(
-            commands.try_recv().is_err(),
-            "silence never reaches the model"
-        );
-
-        // A busy dictation holds the chunk back until it is idle: the engine
-        // it shares is dictating, as a live stream or a finish marks it.
-        engine.share();
-        engine.set_dictating_for_test(true);
-        let request = {
-            let weak = weak.clone();
-            thread::spawn(move || {
-                transcribe_with_words(
-                    &weak,
-                    &Default::default(),
-                    vec![0.1; WORD_CHUNK_SAMPLES + 1_600],
-                )
-            })
-        };
-        assert!(
-            commands
-                .recv_timeout(std::time::Duration::from_millis(200))
-                .is_err()
-        );
-        engine.set_dictating_for_test(false);
-        let command = commands
-            .recv_timeout(std::time::Duration::from_secs(5))
-            .unwrap();
-        // A foreground request: after dictation already sent, counted as a
-        // request so meeting chunks yield to it, and never inside a stream.
-        assert!(matches!(
-            command,
-            EngineCommand::Foreground { ref clip, .. }
-                if !clip.is_empty() && clip.len() <= WORD_CHUNK_SAMPLES
-        ));
-        // The next chunk waits for this one, so a dictation sent meanwhile
-        // runs first.
-        assert!(
-            commands
-                .recv_timeout(std::time::Duration::from_millis(100))
-                .is_err()
-        );
-        drop(command);
-        assert!(request.join().unwrap().is_err());
-        // Only a weak reference is held: once the engine is gone, a capture
-        // fails instead of keeping it alive.
-        drop(engine);
-        assert!(transcribe_with_words(&weak, &Default::default(), vec![0.1; 16]).is_err());
     }
 
     #[test]

@@ -3,15 +3,11 @@
 
 use crate::app_settings::HotkeySlot;
 
-mod capture;
 mod compat;
-mod screenshots;
 
-pub(super) use capture::CAPTURE_KEYS;
 #[cfg(test)]
 pub(super) use compat::NEEDS;
 pub(super) use compat::{RETIRED, needs};
-pub(super) use screenshots::SCREENSHOT_KEYS;
 
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Kind {
@@ -20,7 +16,7 @@ pub(super) enum Kind {
         min: f64,
         max: f64,
     },
-    #[cfg_attr(not(hex_capture), allow(dead_code))]
+    #[allow(dead_code)]
     Integer {
         min: u64,
         max: u64,
@@ -83,14 +79,6 @@ const fn optional(name: &'static str, kind: Kind, about: &'static str) -> Key {
 const fn read_only(name: &'static str, kind: Kind, about: &'static str, why: &'static str) -> Key {
     Key {
         read_only: Some(why),
-        ..key(name, kind, about)
-    }
-}
-
-/// A setting only dev builds offer; stable keeps it but never writes it.
-const fn dev(name: &'static str, kind: Kind, about: &'static str) -> Key {
-    Key {
-        dev_build: true,
         ..key(name, kind, about)
     }
 }
@@ -335,12 +323,7 @@ pub(super) const KEYS: &[Key] = &[
     key(
         "typing_wpm",
         Kind::Integer { min: 10, max: 200 },
-        "Words a minute you type, which Dictation stats compares against your dictations to show the time saved; 40 by default",
-    ),
-    key(
-        "labs.live_text",
-        Kind::Bool,
-        "Labs: provisional words beside the HUD while dictating",
+        "Words a minute you type, which Dictation stats compares against your dictations to show the time saved; 60 by default",
     ),
     key(
         "labs.faster_live_text",
@@ -786,66 +769,6 @@ pub(super) const KEYS: &[Key] = &[
         "Labs: dictation's microphone opens through Apple's voice processing, so Control Center's Mic Mode can offer Voice Isolation and background noise is reduced; meetings, captures, and the level meter stay on normal capture (macOS)",
     ),
     key(
-        "labs.screenshots",
-        Kind::Bool,
-        "Labs: screenshots.hotkey (control+option+command+1 in dev builds, command+shift+4 in stable) opens the capture toolbar; the image is copied and saved to screenshots.folder (macOS)",
-    ),
-    key(
-        "labs.screen_recording",
-        Kind::Bool,
-        "Labs: record the screen with screenshots.record_hotkey and its delivery settings, independent of Annotate and Screenshots (macOS, Windows, Linux); encoding and system-audio options are macOS only",
-    ),
-    key(
-        "labs.annotate_replay",
-        Kind::Bool,
-        "Labs: keep a rolling 15-second screen buffer so hex capture replay or capture.replay_hotkey saves what just happened; macOS shows the screen-recording dot the whole time it's on (macOS 27+)",
-    ),
-    key(
-        "labs.copy_capture_zip",
-        Kind::Bool,
-        "Labs: a finished Annotate capture copies to the clipboard as one light zip file you can attach anywhere, without its video and audio (macOS, Linux, Windows)",
-    ),
-    key(
-        "labs.annotate_agent_tools",
-        Kind::Bool,
-        "Labs: hex annotate inspect, zoom, frames, and skill read a capture bundle in the CLI process, for a coding agent (macOS, Linux, Windows)",
-    ),
-    key(
-        "labs.annotate_agent_install",
-        Kind::Bool,
-        "Labs: Annotate gains an Agents section that writes the hex-annotate skill into Claude Code, Codex, OpenCode, or Pi, copies the npx skills add command, and on macOS links hex onto PATH without replacing another program's hex (macOS, Linux, Windows)",
-    ),
-    key(
-        "labs.annotate_last_session",
-        Kind::Bool,
-        "Labs: a capture's suggestions lead with the session the last capture of the same site, terminal folder or app was sent to by hand in the past day; a suggestion only, never sent on its own, and saved rules still decide first (macOS, Linux, Windows)",
-    ),
-    key(
-        "labs.annotate_repeat_send",
-        Kind::Bool,
-        "Labs: a capture made within five minutes of sending one of the same site, terminal folder or app to a session by hand is sent to that session after the Undo countdown, and each send keeps the run going; Undo ends the run, and saved rules still decide first (macOS, Linux, Windows)",
-    ),
-    key(
-        "labs.annotate_arrow_suggestions",
-        Kind::Bool,
-        "Labs: a finished capture with sessions to offer opens its top five, most likely first; Up and Down move the highlight, Return sends to it (Shift-Return also saves a rule), and Escape or a click away folds the list and gives the keys back to the app in front (macOS)",
-    ),
-    key(
-        "labs.screenshot_auto_close",
-        Kind::Bool,
-        "Labs: with Screenshots on, a shot's or recording's card in the corner closes by itself after resting five seconds with the pointer off it and not open in the editor; Restore Last Capture brings it back, and off, cards stay until closed (macOS)",
-    ),
-    key(
-        "labs.unified_capture",
-        Kind::Bool,
-        "Labs: with Screenshots on, use one capture bar for screenshots and recordings and hold Shift to annotate. Dev builds include this with Screenshots regardless of this saved switch (macOS)",
-    ),
-    key(
-        "labs.annotate_shortcut_pastes",
-        Kind::Bool,
-        "Labs: pressing the Annotate shortcut while a finished capture's capsule shows Paste, with no list open, pastes it into the app in front as clicking Paste does; the next press records, and a capsule with a suggestion still opens the search (macOS)",
-    ),
-    key(
         "labs.gnome_clipboard_restore",
         Kind::Bool,
         "Labs: on Wayland desktops without data-control, such as GNOME, a paste restores the previous clipboard through XWayland while it is already running (Linux)",
@@ -859,16 +782,6 @@ pub(super) const KEYS: &[Key] = &[
         "labs.gnome_meeting_capsules",
         Kind::Bool,
         "Labs: on Wayland desktops without layer-shell, such as GNOME, the meeting capsules float over the call through XWayland while it is already running (Linux)",
-    ),
-    key(
-        "labs.gnome_annotate",
-        Kind::Bool,
-        "Labs: on Wayland desktops without layer-shell, such as GNOME, Annotate's capsule and ink float over the screen through XWayland while it is already running; Esc can't stop drawing there, so use the capsule's pen button or let go of a held Annotate key (Linux)",
-    ),
-    key(
-        "labs.annotate_pointer_screen",
-        Kind::Bool,
-        "Labs: on Wayland, a screen capture records the monitor under the pointer, and each monitor keeps its own screen-cast choice (Linux)",
     ),
     key(
         "labs.meeting_exclude_dictation",
@@ -1288,6 +1201,16 @@ pub(super) const KEYS: &[Key] = &[
         "indicator_position",
         Kind::Choice(&["top", "bottom", "hidden"]),
         "Where the dictation HUD appears",
+    ),
+    key(
+        "indicator_timer",
+        Kind::Bool,
+        "The recording widget beside the HUD shows how long the recording has run",
+    ),
+    key(
+        "indicator_live_text",
+        Kind::Bool,
+        "The recording widget beside the HUD shows the last few lines of what the dictation has said so far",
     ),
     optional(
         "updates.channel",

@@ -7,26 +7,9 @@ use super::{Audience, Feature, Os};
 
 impl Feature {
     /// Whether Hex's website lists it: every public build has it. Dev
-    /// features are left out, and so are the labs that only matter once
-    /// Annotate is on.
+    /// features are left out.
     const fn on_the_web(self) -> bool {
         matches!(self.audience(), Audience::Everyone)
-            && !matches!(
-                self,
-                Self::Screenshots
-                    | Self::ScreenRecording
-                    | Self::AnnotateReplay
-                    | Self::AnnotatePointerScreen
-                    | Self::CopyCaptureZip
-                    | Self::AnnotateAgentTools
-                    | Self::AnnotateAgentInstall
-                    | Self::AnnotateShortcutPastes
-                    | Self::AnnotateLastSession
-                    | Self::AnnotateRepeatSend
-                    | Self::AnnotateArrowSuggestions
-                    | Self::ScreenshotAutoClose
-                    | Self::UnifiedCapture
-            )
     }
 
     /// The summary the website lists. A Labs card's `summary` names the keys
@@ -125,25 +108,12 @@ mod tests {
     }
 
     #[test]
-    fn the_website_leaves_out_developer_and_capture_build_labs() {
+    fn the_website_leaves_out_developer_labs() {
         assert!(Feature::YoloMode.on_the_web());
         for feature in [
             Feature::VoiceFilter,
             Feature::VoiceRemote,
             Feature::Translate,
-            Feature::Screenshots,
-            Feature::ScreenRecording,
-            Feature::AnnotateReplay,
-            Feature::AnnotatePointerScreen,
-            Feature::CopyCaptureZip,
-            Feature::AnnotateAgentTools,
-            Feature::AnnotateAgentInstall,
-            Feature::AnnotateShortcutPastes,
-            Feature::AnnotateLastSession,
-            Feature::AnnotateRepeatSend,
-            Feature::AnnotateArrowSuggestions,
-            Feature::ScreenshotAutoClose,
-            Feature::UnifiedCapture,
         ] {
             assert!(!feature.on_the_web(), "{}", feature.name());
         }

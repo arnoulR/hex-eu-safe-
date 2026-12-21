@@ -1,5 +1,4 @@
 pub(crate) mod airpods;
-pub(crate) mod annotate_overlays;
 pub(crate) mod app;
 pub(crate) mod atspi;
 pub(crate) mod audio_control;
@@ -335,8 +334,6 @@ mod tests {
             &["hex", "mcp"],
             &["hex", "commands", "check"],
             &["hex", "onboarding", "reset"],
-            &["hex", "annotate", "status"],
-            &["hex", "capture", "draw"],
             &["hex", "labs"],
             &["hex", "restart", "--force"],
             &["hex", "start"],

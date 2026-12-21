@@ -35,26 +35,11 @@ fn leaving_a_recorder_releases_the_keyboard() {
     assert!(matches!(meetings.state.capture, Capture::Listening { .. }));
     tap(&mut meetings, "meetings-view/segment0");
     assert_eq!(meetings.state.capture, Capture::Idle);
-
-    #[cfg(hex_capture)]
-    {
-        let mut annotate = runtime("mac-scrawl", true, PANE_SIZE);
-        settings::begin_capture(&mut annotate.state, ShortcutTarget::Capture);
-        annotate.invalidate();
-        settle(&mut annotate);
-        assert!(matches!(annotate.state.capture, Capture::Listening { .. }));
-        tap(&mut annotate, "annotate-view/segment0");
-        assert_eq!(annotate.state.capture, Capture::Idle);
-    }
 }
 
 #[test]
 fn search_has_a_visible_anchor_even_during_setup() {
-    for scene in [
-        "meetings-off",
-        #[cfg(hex_capture)]
-        "mac-scrawl-off",
-    ] {
+    for scene in ["meetings-off"] {
         let mut rt = runtime(scene, true, (860.0, 560.0));
         assert!(rt.find("pane-header").is_none());
         let initial = rt.state.settings.clone();
@@ -272,11 +257,7 @@ fn system_text_scale_zooms_the_window_and_keeps_panes_unclipped() {
     }
 
     // Setup screens fit inside the panel gutters at 1.5× and 2.0×.
-    for scene in [
-        "meetings-off",
-        #[cfg(hex_capture)]
-        "mac-scrawl-off",
-    ] {
+    for scene in ["meetings-off"] {
         for scale in [1.5_f32, 2.0] {
             let mut rt = runtime(scene, true, PANE_SIZE);
             rt.set_system_text_scale(scale);

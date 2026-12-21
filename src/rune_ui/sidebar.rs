@@ -70,7 +70,7 @@ pub(super) enum Pane {
     /// Recorded calls and their settings, or the setup screen while off.
     Meetings,
     History,
-    /// Labs › Statistics pane: words, dictations, speed, apps, and hours.
+    /// Statistics: words, dictations, speed, apps, and hours.
     Statistics,
     /// Annotate (Scrawl's captures inside Hex): past annotations (or captures
     /// when Labs › Screenshots is on) and its settings, switched in the header.
@@ -113,8 +113,8 @@ impl Pane {
             Pane::HudLab | Pane::Activity => false,
             // Labs › Modes editor; scenes render the pane without the lab.
             Pane::Modes => ui.settings.labs.modes_editor,
-            // Labs › Statistics pane, on every OS.
-            Pane::Statistics => crate::labs::Feature::Statistics.on(&ui.settings),
+            // Statistics, on every OS.
+            Pane::Statistics => true,
             // An ordinary item on every OS even while off: the pane itself
             // offers to turn it on. Hidden only when an organization locks it.
             Pane::Meetings => {

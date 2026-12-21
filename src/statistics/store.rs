@@ -1,4 +1,4 @@
-//! Labs › Statistics' file: one JSON line per finished dictation in
+//! The Statistics file: one JSON line per finished dictation in
 //! `statistics.ndjson` beside `settings.json`, readable only by its owner.
 //!
 //! The file is bounded: once it grows past [`MAX_FILE_BYTES`] it is
@@ -36,13 +36,10 @@ pub fn path() -> Option<PathBuf> {
         .map(|dir| dir.join(FILE_NAME))
 }
 
-/// Counts one finished dictation while Labs › Statistics is on: its words,
+/// Counts one finished dictation that History kept: its words,
 /// recorded time, and the front application's file name. The write runs on
 /// its own thread and a failure is only logged.
 pub fn note(words: usize, audio_ms: u64, application: Option<&str>) {
-    if !crate::labs::statistics() {
-        return;
-    }
     let Some(path) = path() else {
         return;
     };

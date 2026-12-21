@@ -415,7 +415,7 @@ pub(crate) fn deliver_with_flags(
 
     let recorded = history
         .and_then(|history| record_history(history, input.target, inserted.sent, &mut input));
-    // Labs › Statistics counts what History keeps, so History retention Off
+    // Statistics counts what History keeps, so History retention Off
     // counts nothing. It stores the word count, the recorded time and the
     // application's file name, never the text.
     if recorded.is_some() {

@@ -116,6 +116,7 @@ mod sidebar_update;
 mod sidebar_v2;
 mod sound_sets;
 mod speech_model;
+mod statistics;
 pub(crate) mod translate;
 pub(crate) mod vocabulary;
 mod whats_new;
@@ -572,7 +573,7 @@ pub(crate) struct Ui {
     duck_volume_drag: Option<f32>,
     models: models::Models,
     history: history::HistoryPane,
-    statistics: labs::statistics::StatisticsPane,
+    statistics: statistics::StatisticsPane,
     /// Labs › Transcribe dropped audio: the drop target, its queue, and the
     /// toast of the file running or the last one's outcome.
     drop: drop_transcribe::DropTranscribe,
@@ -1453,7 +1454,7 @@ fn poll(ui: &mut Ui, clock: f64, tx: &mut Tx) -> bool {
     changed |= sound_sets::poll(ui, clock, tx);
     changed |= agent_card::poll(ui, clock, tx);
     changed |= calls::poll(ui, clock, on_screen);
-    changed |= labs::statistics::poll(ui);
+    changed |= statistics::poll(ui);
     #[cfg(hex_capture)]
     {
         changed |= scrawl::routing_rules::poll(ui, clock, on_screen);
@@ -1499,7 +1500,7 @@ fn view(ui: &Ui, cx: &mut Cx<Ui>) -> El {
         ),
         Pane::Modes => modes::pane(ui, p, &mut layer),
         Pane::History => history::pane(ui, p, &mut layer),
-        Pane::Statistics => (Vec::new(), labs::statistics::pane(ui, p)),
+        Pane::Statistics => (Vec::new(), statistics::pane(ui, p)),
         Pane::Meetings => meetings::pane(ui, p, &mut layer),
         #[cfg(hex_capture)]
         Pane::Annotate => (
@@ -1549,7 +1550,7 @@ fn view(ui: &Ui, cx: &mut Cx<Ui>) -> El {
                 } else {
                     match ui.pane {
                         Pane::Meetings => meetings::view_switch(ui, p),
-                        Pane::Statistics => labs::statistics::view_switch(ui, p),
+                        Pane::Statistics => statistics::view_switch(ui, p),
                         #[cfg(hex_capture)]
                         Pane::Annotate => scrawl::view_switch(ui, p),
                         #[cfg(all(target_os = "macos", hex_capture))]

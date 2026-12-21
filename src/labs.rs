@@ -488,6 +488,7 @@ mod tests {
             "calendar-select-all",
             "paste-last-picker",
             "meeting-radar",
+            "statistics",
         ] {
             let error = resolve(name, |_| true).unwrap_err().to_string();
             assert!(

@@ -324,13 +324,16 @@ mod tests {
         press_update(&mut rt, DesktopAction::OpenUpdate);
     }
 
+    // The held-update footer only shows with the updater; HexS builds leave
+    // it off, so the Statistics item may take that room at the smallest size.
+    #[cfg(feature = "updater")]
     #[test]
     fn meeting_hold_preview_yields_to_navigation_and_returns_on_resize() {
         for scene in ["mac-update-recording", "mac-update-finishing"] {
             let mut rt = runtime(scene);
             assert_eq!(
                 labs::main_panes(&rt.state).len() + 2,
-                if cfg!(hex_capture) { 9 } else { 8 }
+                if cfg!(hex_capture) { 10 } else { 9 }
             );
             for language in crate::desktop::i18n::LANGUAGE_CHOICES
                 .iter()

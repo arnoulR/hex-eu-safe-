@@ -202,6 +202,8 @@ fn a_retired_playground_switch_loads_cleanly_without_backup() {
         br#"{"labs":{"paste_last_picker":false}}"#.as_slice(),
         // HexS removed Meeting radar.
         br#"{"labs":{"meeting_radar":true,"meeting_radar_terms":["Alex","Phoenix"]}}"#.as_slice(),
+        // HexS graduated Statistics from Labs.
+        br#"{"labs":{"statistics":true}}"#.as_slice(),
         // A development build's switch that never shipped.
         br#"{"labs":{"clean_up_on_auto":true}}"#.as_slice(),
     ] {

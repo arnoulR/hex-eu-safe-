@@ -693,11 +693,6 @@ pub(super) const KEYS: &[Key] = &[
         "Labs: History draws the Dictation stats dialog's six headline numbers as one compact strip above its list; it needs Labs: history stats and changes nothing else, and off History is exactly as before",
     ),
     key(
-        "labs.statistics",
-        Kind::Bool,
-        "Labs: a Statistics pane beside History (words, dictations, speed, time saved, streak, apps, hours) from owner-only records in statistics.ndjson that hold a day, an hour, a word count, seconds, and the app's file name, never text. While off, nothing is recorded",
-    ),
-    key(
         "labs.recent_dictations",
         Kind::Bool,
         "Labs: a Copy Recent Dictation submenu in the menu bar that copies one of the last five dictations (macOS)",

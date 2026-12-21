@@ -1,4 +1,4 @@
-//! Labs › Statistics: what each finished dictation adds to the Statistics
+//! Statistics: what each finished dictation adds to the Statistics
 //! pane, and the summaries the pane draws.
 //!
 //! A record holds a calendar day and hour in Berlin time, a word count, the

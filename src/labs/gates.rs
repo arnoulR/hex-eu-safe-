@@ -371,13 +371,6 @@ pub fn history_stats() -> bool {
     feature_on(Feature::HistoryStats)
 }
 
-/// Labs › Statistics pane: each finished dictation adds a record to
-/// `statistics.ndjson` (read as the dictation is delivered), and the
-/// Statistics pane shows in the sidebar.
-pub fn statistics() -> bool {
-    feature_on(Feature::Statistics)
-}
-
 /// Labs › Stats on History: the Dictation stats dialog's six headline
 /// numbers as one compact strip above History's list (read as the History
 /// pane draws). It needs Labs › Dictation stats, which owns the numbers

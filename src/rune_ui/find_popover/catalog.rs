@@ -86,7 +86,8 @@ pub(super) fn entries(ui: &Ui) -> Vec<Entry> {
         c.add(Pane::VoiceFilter, key, None, tr_both("Hex Microphone"))
             .keywords("virtual microphone driver voice filter effect call");
     }
-    if Pane::Statistics.shown(ui) {
+    // The pane shows its typing speed once there is a dictation to compare.
+    if Pane::Statistics.shown(ui) && !ui.statistics.records.is_empty() {
         c.add(Pane::Statistics, "typing", None, tr_both("Typing speed"))
             .keywords("wpm time saved statistics");
     }

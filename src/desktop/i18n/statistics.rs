@@ -1,4 +1,4 @@
-//! Labs › Statistics pane: its lab card, header switch, numbers, and charts.
+//! Statistics pane: its header switch, numbers, and charts.
 //! The German strings follow the original statistics draft.
 //!
 //! Not yet reviewed by native speakers, like their neighbouring tables.
@@ -7,8 +7,6 @@
 #[rustfmt::skip]
 pub(super) const TRANSLATIONS: &[(&str, [&str; 6])] = &[
     ("Statistics", ["Statystyki", "统计", "統計", "Statistik", "Estadísticas", "Статистика"]),
-    ("Statistics pane", ["Panel statystyk", "统计面板", "統計パネル", "Statistik-Tab", "Panel de estadísticas", "Панель статистики"]),
-    ("Show your words, dictations, speed, time saved, and favourite apps by week, month, or all time in their own pane. Stored on this computer only, without any text.", ["Pokazuje słowa, dyktowania, tempo, zaoszczędzony czas i ulubione aplikacje według tygodnia, miesiąca lub całego okresu we własnym panelu. Przechowywane tylko na tym komputerze, bez żadnego tekstu.", "在单独的面板中按周、按月或全部时间显示你的字词、听写、速度、节省的时间和常用应用。仅保存在这台电脑上，不含任何文字。", "単語数、音声入力、速度、節約できた時間、よく使うアプリを週・月・全期間ごとに専用のパネルで表示します。このコンピュータにのみ保存され、文章は一切含みません。", "Zeigt Wörter, Diktate, Tempo, gesparte Zeit und Lieblings-Apps nach Woche, Monat oder gesamt in einem eigenen Tab. Nur auf diesem Computer gespeichert, ohne jeden Text.", "Muestra tus palabras, dictados, velocidad, tiempo ahorrado y apps favoritas por semana, mes o desde siempre en su propio panel. Se guarda solo en este ordenador, sin ningún texto.", "Показує слова, диктування, швидкість, зекономлений час і улюблені програми за тиждень, місяць або весь час в окремій панелі. Зберігається лише на цьому комп’ютері, без жодного тексту."]),
     ("Week", ["Tydzień", "周", "週", "Woche", "Semana", "Тиждень"]),
     ("Month", ["Miesiąc", "月", "月", "Monat", "Mes", "Місяць"]),
     ("All time", ["Cały okres", "全部", "全期間", "Gesamt", "Todo", "Весь час"]),
@@ -33,8 +31,6 @@ pub(super) const TRANSLATIONS: &[(&str, [&str; 6])] = &[
 #[rustfmt::skip]
 pub(super) const FRENCH: &[(&str, &str)] = &[
     ("Statistics", "Statistiques"),
-    ("Statistics pane", "Volet Statistiques"),
-    ("Show your words, dictations, speed, time saved, and favourite apps by week, month, or all time in their own pane. Stored on this computer only, without any text.", "Affiche vos mots, dictées, vitesse, temps gagné et apps favorites par semaine, mois ou depuis le début dans un volet dédié. Stocké uniquement sur cet ordinateur, sans aucun texte."),
     ("Week", "Semaine"),
     ("Month", "Mois"),
     ("All time", "Depuis le début"),
@@ -59,8 +55,6 @@ pub(super) const FRENCH: &[(&str, &str)] = &[
 #[rustfmt::skip]
 pub(super) const PORTUGUESE: &[(&str, &str)] = &[
     ("Statistics", "Estatísticas"),
-    ("Statistics pane", "Painel de estatísticas"),
-    ("Show your words, dictations, speed, time saved, and favourite apps by week, month, or all time in their own pane. Stored on this computer only, without any text.", "Mostra suas palavras, ditados, velocidade, tempo economizado e apps favoritos por semana, mês ou todo o período em um painel próprio. Armazenado apenas neste computador, sem nenhum texto."),
     ("Week", "Semana"),
     ("Month", "Mês"),
     ("All time", "Todo o período"),
@@ -85,8 +79,6 @@ pub(super) const PORTUGUESE: &[(&str, &str)] = &[
 #[rustfmt::skip]
 pub(super) const RUSSIAN: &[(&str, &str)] = &[
     ("Statistics", "Статистика"),
-    ("Statistics pane", "Панель статистики"),
-    ("Show your words, dictations, speed, time saved, and favourite apps by week, month, or all time in their own pane. Stored on this computer only, without any text.", "Показывает слова, диктовки, скорость, сэкономленное время и любимые приложения за неделю, месяц или всё время на отдельной панели. Хранится только на этом компьютере, без какого-либо текста."),
     ("Week", "Неделя"),
     ("Month", "Месяц"),
     ("All time", "Всё время"),
@@ -111,8 +103,6 @@ pub(super) const RUSSIAN: &[(&str, &str)] = &[
 #[rustfmt::skip]
 pub(super) const HUNGARIAN: &[(&str, &str)] = &[
     ("Statistics", "Statisztika"),
-    ("Statistics pane", "Statisztika panel"),
-    ("Show your words, dictations, speed, time saved, and favourite apps by week, month, or all time in their own pane. Stored on this computer only, without any text.", "Saját panelen mutatja a szavakat, diktálásokat, tempót, megtakarított időt és kedvenc alkalmazásokat hetente, havonta vagy a teljes időszakra. Csak ezen a számítógépen tárolódik, szöveg nélkül."),
     ("Week", "Hét"),
     ("Month", "Hónap"),
     ("All time", "Teljes"),
@@ -137,8 +127,6 @@ pub(super) const HUNGARIAN: &[(&str, &str)] = &[
 #[rustfmt::skip]
 pub(super) const TURKISH: &[(&str, &str)] = &[
     ("Statistics", "İstatistikler"),
-    ("Statistics pane", "İstatistik paneli"),
-    ("Show your words, dictations, speed, time saved, and favourite apps by week, month, or all time in their own pane. Stored on this computer only, without any text.", "Sözcüklerinizi, diktelerinizi, hızınızı, kazandığınız zamanı ve en sevdiğiniz uygulamaları haftalık, aylık veya tüm zamanlar için kendi panelinde gösterir. Yalnızca bu bilgisayarda, hiçbir metin olmadan saklanır."),
     ("Week", "Hafta"),
     ("Month", "Ay"),
     ("All time", "Tüm zamanlar"),

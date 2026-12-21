@@ -1,4 +1,4 @@
-//! Labs › Statistics pane: the person's dictations by week, month, or all
+//! Statistics: the person's dictations by week, month, or all
 //! time. The header switches the span; the page shows the headline numbers,
 //! the typing speed time saved is measured against, words per day, the apps
 //! dictations went to, and the hours they land in. It reads the owner-only
@@ -10,15 +10,15 @@ use chrono::NaiveDate;
 use rune::{Align, El, col, el, row, text};
 use rune_kit::Progress;
 
-use super::super::controls::{
+use super::controls::{
     METRICS, Paint, card_surface, page, section, section_with, segmented, setting_row,
 };
-use super::super::history::heatmap;
-use super::super::icons::CHART;
-use super::super::list_detail::empty_state;
-use super::super::lists::inline_slider;
-use super::super::meetings::length;
-use super::super::{Pane, Ui, settings_body};
+use super::history::heatmap;
+use super::icons::CHART;
+use super::list_detail::empty_state;
+use super::lists::inline_slider;
+use super::meetings::length;
+use super::{Pane, Ui, settings_body};
 use crate::desktop::i18n::numbers;
 use crate::desktop::i18n::{tr, tr_fill, tr_named};
 use crate::statistics::{Period, Record, Summary, UNKNOWN_APP, store};
@@ -39,7 +39,7 @@ const CARD_PAD_Y: f32 = 12.0;
 /// The pane's records and span, loaded when the file changes.
 pub(in crate::rune_ui) struct StatisticsPane {
     pub(in crate::rune_ui) period: Period,
-    records: Vec<Record>,
+    pub(in crate::rune_ui) records: Vec<Record>,
     /// The file's change time and size when `records` were read.
     stamp: Option<(SystemTime, u64)>,
     /// A scene's fixed day and records: never reloaded from disk.
@@ -460,8 +460,6 @@ fn top_apps(p: Paint, summary: &Summary) -> Option<El> {
 pub(in crate::rune_ui) fn scene(ui: &mut Ui, base: Ui, empty: bool) {
     use chrono::Days;
     *ui = base;
-    ui.settings.labs.statistics = true;
-    crate::labs::apply(&ui.settings.labs);
     let today = NaiveDate::from_ymd_opt(2026, 10, 14).expect("a date");
     const APPS: [Option<&str>; 6] = [
         Some("slack"),

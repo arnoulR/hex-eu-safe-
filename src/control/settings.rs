@@ -204,6 +204,12 @@ fn unknown(name: &str) -> ControlError {
             "Meeting radar was removed: HexS sends no meeting transcript to a remote service.",
         );
     }
+    if name == "labs.statistics" {
+        return ControlError::new(
+            "unknown-setting",
+            "Statistics no longer needs a lab: its pane is beside History in Settings.",
+        );
+    }
     if name == "labs.paste_last_picker" {
         return ControlError::new(
             "unknown-setting",

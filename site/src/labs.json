@@ -413,19 +413,6 @@
       "title": "Stats on History"
     },
     {
-      "added": "2026-12-21",
-      "group": "history",
-      "groupTitle": "History",
-      "id": "statistics",
-      "oses": [
-        "macos",
-        "windows",
-        "linux"
-      ],
-      "summary": "Show your words, dictations, speed, time saved, and favourite apps by week, month, or all time in their own pane. Stored on this computer only, without any text.",
-      "title": "Statistics pane"
-    },
-    {
       "added": "2026-11-01",
       "group": "history",
       "groupTitle": "History",

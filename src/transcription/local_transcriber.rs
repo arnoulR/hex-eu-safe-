@@ -14,9 +14,6 @@ use crate::transcription::models::{
 };
 use crate::transcription::{pad_gguf_samples, requires_closing_mark, trailing_silence_samples};
 
-/// A word or segment's start and end (ms from the clip's start) and text.
-pub type TimedSpan = (i64, i64, String);
-
 pub struct LocalTranscriber {
     session: OfflineGgufSession,
     selection: TranscriptionSelection,
@@ -782,23 +779,6 @@ impl LocalTranscriber {
     /// Where this model runs, for `hex status` and Settings.
     pub(crate) fn backend(&self) -> &crate::transcription::SpeechBackend {
         &self.backend
-    }
-
-    /// Text and word times (ms from the clip's start) for a capture, in
-    /// chunks the model takes whole. A model without word times gives its
-    /// segments instead.
-    pub fn transcribe_words(&mut self, samples: &[f32]) -> Result<(String, Vec<TimedSpan>)> {
-        let transcript = self.timed(samples)?;
-        let spans = if transcript.words.is_empty() {
-            transcript.segments
-        } else {
-            transcript.words
-        };
-        let words = spans
-            .into_iter()
-            .map(|word| (word.start_ms, word.end_ms, word.text))
-            .collect();
-        Ok((transcript.text, words))
     }
 
     /// One meeting chunk with segment and word timings, padded as dictation

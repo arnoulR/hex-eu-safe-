@@ -55,6 +55,7 @@ pub fn is_enabled() -> Result<bool> {
 /// Rewrite an existing startup registration to a new executable, e.g.
 /// after a self-update activates a new version directory. Does nothing
 /// when no Run value is registered.
+#[cfg(feature = "updater")]
 pub fn repoint(executable: &Path) -> Result<()> {
     if !is_registered()? {
         return Ok(());

@@ -52,6 +52,7 @@ pub(crate) struct AudioSuppressor {
 
 impl AudioSuppressor {
     /// "While dictating" for a capture, which does not prevent sleep.
+    #[cfg(test)]
     pub(crate) fn new(behavior: RecordingAudioBehavior) -> Self {
         Self::start(Hold::capture(behavior))
     }

@@ -1168,13 +1168,13 @@ pub(super) const KEYS: &[Key] = &[
     ),
     optional(
         "meetings.retention",
-        Kind::Choice(&["day", "week", "month", "forever"]),
-        "How long finished meetings are kept before they move to the Trash; none keeps new meetings 7 days and older ones until you choose",
+        Kind::Choice(&["week", "month", "quarter", "half_year", "year"]),
+        "How long finished meetings are kept before HexS deletes them and their exported Markdown for good (7, 30, 90, 180 or 365 days); none keeps 90 days",
     ),
     optional(
         "meetings.audio_retention",
-        Kind::Choice(&["day", "week", "month", "forever"]),
-        "How long finished meetings keep their audio while their transcripts, notes, summary, and Markdown stay; none follows meetings.retention",
+        Kind::Choice(&["week", "month", "quarter", "half_year", "year"]),
+        "Kept so older settings load; HexS deletes a meeting's audio once its final transcript is written, whatever this says",
     ),
     key(
         "meetings.speaker_names",

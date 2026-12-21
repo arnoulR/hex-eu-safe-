@@ -519,7 +519,9 @@ impl Updater {
         let method = platform::method();
         let disabled = if option_env!("HEX_TEST_BUILD") == Some("1") || updates_off_by_env() {
             Some(DesktopUpdateStatus::Unavailable)
-        } else if crate::app_paths::is_local_build() {
+        // HexS is a fork: the upstream channel ships `Hex`, which would
+        // replace it, so it never checks for updates.
+        } else if crate::app_paths::is_local_build() || cfg!(not(test)) {
             Some(DesktopUpdateStatus::SourceBuild)
         } else if managed_by_policy() {
             Some(DesktopUpdateStatus::Managed)

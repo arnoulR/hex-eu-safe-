@@ -1197,7 +1197,7 @@ fn launch_publishes_the_saved_selection_before_the_worker_starts() {
     let _restore = RestoredRuntime;
     let file = SettingsFile::new(b"{}");
     let saved = TranscriptionSelection {
-        model: TranscriptionModelId::WhisperLargeV3Turbo,
+        model: TranscriptionModelId::Qwen3Asr06B,
         language: "fr".into(),
     };
     AppSettings {

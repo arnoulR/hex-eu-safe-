@@ -3191,7 +3191,7 @@ mod tests {
     fn transcription_selection_round_trips() {
         let settings = AppSettings {
             transcription: TranscriptionSelection {
-                model: crate::transcription::models::TranscriptionModelId::WhisperLargeV3Turbo,
+                model: crate::transcription::models::TranscriptionModelId::Qwen3Asr06B,
                 language: "zh".into(),
             },
             ..AppSettings::default()
@@ -3207,7 +3207,7 @@ mod tests {
     #[test]
     fn model_switches_remember_language_without_changing_other_settings() {
         let french = TranscriptionSelection {
-            model: TranscriptionModelId::WhisperLargeV3Turbo,
+            model: TranscriptionModelId::Qwen3Asr06B,
             language: "fr".into(),
         };
         let mut settings = AppSettings {
@@ -3218,13 +3218,13 @@ mod tests {
         settings.remember_transcription(french.clone());
         assert_eq!(
             settings
-                .transcription_for_model(TranscriptionModelId::ParakeetV2)
+                .transcription_for_model(TranscriptionModelId::ParakeetUnifiedEnglish)
                 .language,
             "en"
         );
         assert_eq!(
             settings
-                .transcription_for_model(TranscriptionModelId::CohereTranscribe)
+                .transcription_for_model(TranscriptionModelId::CohereTranscribe2)
                 .language,
             "fr"
         );
@@ -3232,7 +3232,7 @@ mod tests {
         let encoded = serde_json::to_vec(&settings).unwrap();
         let mut decoded: AppSettings = serde_json::from_slice(&encoded).unwrap();
         assert_eq!(
-            decoded.transcription_for_model(TranscriptionModelId::WhisperLargeV3Turbo),
+            decoded.transcription_for_model(TranscriptionModelId::Qwen3Asr06B),
             french
         );
         for _ in 0..100 {
@@ -3252,7 +3252,7 @@ mod tests {
         settings.dictation_processing.default_mode.name = "Unsaved mode".into();
         let before = serde_json::to_value(&settings).unwrap();
         let candidate = TranscriptionSelection {
-            model: TranscriptionModelId::WhisperLargeV3Turbo,
+            model: TranscriptionModelId::Qwen3Asr06B,
             language: "fr".into(),
         };
         let error = settings
@@ -3284,7 +3284,7 @@ mod tests {
         };
         let previous = settings.transcription.clone();
         let selection = TranscriptionSelection {
-            model: TranscriptionModelId::WhisperLargeV3Turbo,
+            model: TranscriptionModelId::Qwen3Asr06B,
             language: "fr".into(),
         };
         settings
@@ -3303,11 +3303,11 @@ mod tests {
         let mut settings = AppSettings {
             transcription_recents: vec![
                 TranscriptionSelection {
-                    model: TranscriptionModelId::ParakeetV2,
+                    model: TranscriptionModelId::ParakeetUnifiedEnglish,
                     language: "fr".into(),
                 },
                 TranscriptionSelection {
-                    model: TranscriptionModelId::WhisperLargeV3Turbo,
+                    model: TranscriptionModelId::Qwen3Asr06B,
                     language: "not-a-language".into(),
                 },
             ],
@@ -3315,13 +3315,13 @@ mod tests {
         };
         assert_eq!(
             settings
-                .transcription_for_model(TranscriptionModelId::ParakeetV2)
+                .transcription_for_model(TranscriptionModelId::ParakeetUnifiedEnglish)
                 .language,
             "en"
         );
         assert_eq!(
             settings
-                .transcription_for_model(TranscriptionModelId::WhisperLargeV3Turbo)
+                .transcription_for_model(TranscriptionModelId::Qwen3Asr06B)
                 .language,
             "en"
         );
@@ -3333,7 +3333,7 @@ mod tests {
     fn automatic_language_selection_round_trips_explicitly() {
         let settings = AppSettings {
             transcription: TranscriptionSelection {
-                model: crate::transcription::models::TranscriptionModelId::WhisperLargeV3Turbo,
+                model: crate::transcription::models::TranscriptionModelId::Qwen3Asr06B,
                 language: crate::transcription::models::AUTO_LANGUAGE.into(),
             },
             ..AppSettings::default()

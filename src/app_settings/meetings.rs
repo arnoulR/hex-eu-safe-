@@ -181,24 +181,50 @@ impl Default for MeetingSummaries {
 }
 
 /// How long a finished meeting is kept, counted from when it ended.
+///
+/// HexS offers 7, 30, 90, 180, and 365 days and keeps nothing for good: a
+/// saved `forever` from Hex still loads and acts as a year
+/// ([`MeetingRetention::offered`]); a saved `day` acts as a week.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum MeetingRetention {
     Day,
     Week,
     Month,
+    Quarter,
+    HalfYear,
+    Year,
     Forever,
 }
 
 impl MeetingRetention {
-    pub const ALL: [Self; 4] = [Self::Day, Self::Week, Self::Month, Self::Forever];
+    pub const ALL: [Self; 5] = [
+        Self::Week,
+        Self::Month,
+        Self::Quarter,
+        Self::HalfYear,
+        Self::Year,
+    ];
 
     pub const fn label(self) -> &'static str {
         match self {
             Self::Day => "24 hours",
             Self::Week => "7 days",
             Self::Month => "30 days",
+            Self::Quarter => "90 days",
+            Self::HalfYear => "180 days",
+            Self::Year => "365 days",
             Self::Forever => "Forever",
+        }
+    }
+
+    /// The choice HexS acts on: a saved Hex `forever` keeps a year, so every
+    /// meeting expires, and `day` a week, its shortest choice.
+    pub const fn offered(self) -> Self {
+        match self {
+            Self::Day => Self::Week,
+            Self::Forever => Self::Year,
+            other => other,
         }
     }
 
@@ -208,12 +234,15 @@ impl MeetingRetention {
             Self::Day => Some(DAY_MS),
             Self::Week => Some(7 * DAY_MS),
             Self::Month => Some(30 * DAY_MS),
+            Self::Quarter => Some(90 * DAY_MS),
+            Self::HalfYear => Some(180 * DAY_MS),
+            Self::Year => Some(365 * DAY_MS),
             Self::Forever => None,
         }
     }
 
-    /// The default for meetings recorded since it began.
-    pub const DEFAULT: Self = Self::Week;
+    /// The default for every meeting until the user chooses.
+    pub const DEFAULT: Self = Self::Quarter;
 
     pub(super) const fn encode(retention: Option<Self>) -> u8 {
         match retention {
@@ -222,6 +251,9 @@ impl MeetingRetention {
             Some(Self::Month) => 2,
             Some(Self::Forever) => 3,
             None => 4,
+            Some(Self::Quarter) => 5,
+            Some(Self::HalfYear) => 6,
+            Some(Self::Year) => 7,
         }
     }
 
@@ -231,6 +263,9 @@ impl MeetingRetention {
             1 => Some(Self::Week),
             2 => Some(Self::Month),
             3 => Some(Self::Forever),
+            5 => Some(Self::Quarter),
+            6 => Some(Self::HalfYear),
+            7 => Some(Self::Year),
             _ => None,
         }
     }

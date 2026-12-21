@@ -102,6 +102,7 @@ pub(super) fn render_document(manifest: &MeetingManifest, entries: &[TranscriptE
             markdown.push_str(&format!("- **Attendees:** {}\n", attendees.join(", ")));
         }
     }
+    markdown.push_str(&consent_lines(manifest));
     markdown.push_str("\n## Transcript\n\n");
     let body = transcript_markdown(manifest, entries);
     if body.is_empty() {
@@ -111,6 +112,42 @@ pub(super) fn render_document(manifest: &MeetingManifest, entries: &[TranscriptE
         markdown.push_str("\n\n");
     }
     super::tags::with_frontmatter(markdown, manifest)
+}
+
+/// HexS's consent record under a meeting's metadata: whether its invitation
+/// announced the recording, and when the others agreed or objected. A
+/// recording no one confirmed says the others were left out; an imported
+/// file has nobody else to ask, and a recording from before HexS's gate
+/// has no record, so both say nothing.
+fn consent_lines(manifest: &MeetingManifest) -> String {
+    use super::consent::OthersConsent;
+    if manifest.imported || !manifest.consent_gated {
+        return String::new();
+    }
+    let mut lines = String::new();
+    if manifest
+        .calendar
+        .as_ref()
+        .is_some_and(|calendar| calendar.announced)
+    {
+        lines.push_str("- **Notice:** announced in the calendar invitation\n");
+    }
+    if manifest.consent.is_empty() {
+        lines.push_str("- **Consent:** not confirmed; only the microphone was transcribed\n");
+    }
+    for event in &manifest.consent {
+        let at = LocalTime::from_ms(event.at_ms).clock();
+        match event.consent {
+            OthersConsent::Agreed => lines.push_str(&format!(
+                "- **Consent:** everyone agreed at {at} (confirmed by the person recording)\n"
+            )),
+            OthersConsent::Objected => lines.push_str(&format!(
+                "- **Objection:** at {at}; the other participants were removed from this transcript\n"
+            )),
+            OthersConsent::Pending => {}
+        }
+    }
+    lines
 }
 
 /// Parses the turns of an exported meeting Markdown file (`**You** · 01:02`

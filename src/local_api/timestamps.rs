@@ -243,16 +243,16 @@ mod tests {
     fn the_lab_gates_a_timed_request_before_the_audio_body_is_read() {
         let api = start(off());
         assert_eq!(
-            refused(&api, "/transcriptions?model=parakeet_v2&timestamps=word"),
+            refused(&api, "/transcriptions?model=orukeet&timestamps=word"),
             (403, r#"{"code":"timestamps-disabled"}"#.into())
         );
         // The untimed request is not refused by this lab at all.
-        let (status, body) = refused(&api, "/transcriptions?model=parakeet_v2");
+        let (status, body) = refused(&api, "/transcriptions?model=orukeet");
         assert_eq!(status, 409, "{body}");
         assert_eq!(body, r#"{"code":"model-not-ready"}"#);
         // An invalid value is answered as invalid even while the lab is off.
         assert_eq!(
-            refused(&api, "/transcriptions?model=parakeet_v2&timestamps=loud"),
+            refused(&api, "/transcriptions?model=orukeet&timestamps=loud"),
             (400, r#"{"code":"invalid-request"}"#.into())
         );
     }

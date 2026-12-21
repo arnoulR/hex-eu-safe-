@@ -23,6 +23,26 @@ use super::artifacts::{
 use super::languages::LANGUAGES;
 use super::models::TranscriptionModelId;
 
+/// The catalog models HexS offers. Every other catalog model stays defined,
+/// so settings that name one still load and fall back to the default, but it
+/// is never listed, downloaded, or run.
+pub(crate) fn hexs_offers(id: TranscriptionModelId) -> bool {
+    use TranscriptionModelId::{
+        CohereTranscribe2, CohereTranscribe2Nano, FluidSpeechPro, Orukeet, ParakeetUnifiedEnglish,
+        ParakeetV3, Qwen3Asr06B,
+    };
+    matches!(
+        id,
+        ParakeetV3
+            | ParakeetUnifiedEnglish
+            | CohereTranscribe2
+            | CohereTranscribe2Nano
+            | Orukeet
+            | FluidSpeechPro
+            | Qwen3Asr06B
+    )
+}
+
 /// Whether a family that takes a language hint runs a language-agnostic
 /// `auto` mode when it gets none, though its runtime reports no detection:
 /// GigaAM Multilingual's language table keeps a learned `auto` row (slot 0)
@@ -179,6 +199,7 @@ impl ModelDefinition {
     pub(crate) fn available_where(&self, k_quants: bool, parakeet_ultra: bool) -> bool {
         match (&self.runtime, self.id) {
             (ModelRuntime::AppleSpeech, _) => false,
+            (ModelRuntime::Gguf(_), id) if !id.is_custom() && !hexs_offers(id) => false,
             (ModelRuntime::Gguf(_), TranscriptionModelId::Custom(id)) => {
                 super::custom_models::usable(id)
                     && (!super::custom_models::uses_k_quants(id) || k_quants)
@@ -719,3 +740,29 @@ pub const MODELS: &[ModelDefinition] = &[
         supports_language_detection: false,
     },
 ];
+
+#[cfg(test)]
+mod hexs_tests {
+    use super::*;
+
+    #[test]
+    fn hexs_offers_only_its_seven_catalog_models() {
+        let offered: Vec<_> = MODELS
+            .iter()
+            .filter(|model| model.available_where(true, true))
+            .map(|model| model.id)
+            .collect();
+        assert_eq!(
+            offered,
+            [
+                TranscriptionModelId::ParakeetUnifiedEnglish,
+                TranscriptionModelId::ParakeetV3,
+                TranscriptionModelId::Orukeet,
+                TranscriptionModelId::FluidSpeechPro,
+                TranscriptionModelId::Qwen3Asr06B,
+                TranscriptionModelId::CohereTranscribe2,
+                TranscriptionModelId::CohereTranscribe2Nano,
+            ]
+        );
+    }
+}

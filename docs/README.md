@@ -5,6 +5,7 @@ Start with the document for your task.
 ## User & Platform Guides
 
 - [`../README.md`](../README.md): install and use Hex on macOS, Windows, and Linux.
+- [`hexs-eu-privacy.md`](hexs-eu-privacy.md): what the HexS fork changes for EU data protection (meeting consent, retention, no audio, model catalog).
 - [`windows.md`](windows.md): Windows x64 and ARM64 requirements, installation, and source builds.
 - [`linux.md`](linux.md): Linux X11 and Wayland requirements, portals, and installation.
 - [`nix.md`](nix.md): Nix flake packaging, development shell, and Home Manager autostart.

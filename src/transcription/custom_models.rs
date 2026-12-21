@@ -583,6 +583,7 @@ pub fn fallback() -> TranscriptionSelection {
     }
     super::models::MODELS
         .iter()
+        .filter(|model| model.available())
         .map(|model| TranscriptionSelection {
             model: model.id,
             language: model.language_for(&recommended.language).to_owned(),

@@ -45,14 +45,19 @@ pub(super) fn reconcile_lab(lab: bool) {
 }
 
 /// Whether a packet from `source` goes silent: every source while paused,
-/// and the microphone alone while it is left out (muted by hand, or a
-/// dictation under Labs › Leave dictation out of meetings).
+/// the microphone alone while it is left out (muted by hand, or a dictation
+/// under Labs › Leave dictation out of meetings), and the call's audio
+/// alone while the other participants are left out (HexS's consent,
+/// [`super::consent`]).
 pub(super) fn silences(
     source: super::MeetingSource,
     paused: bool,
     microphone_left_out: bool,
+    others_left_out: bool,
 ) -> bool {
-    paused || (microphone_left_out && source == super::MeetingSource::Microphone)
+    paused
+        || (microphone_left_out && source == super::MeetingSource::Microphone)
+        || (others_left_out && source == super::MeetingSource::System)
 }
 
 #[cfg(test)]
@@ -62,12 +67,18 @@ mod tests {
 
     #[test]
     fn a_pause_silences_both_tracks_and_a_mute_only_the_microphone() {
-        assert!(silences(MeetingSource::Microphone, true, false));
-        assert!(silences(MeetingSource::System, true, false));
-        assert!(silences(MeetingSource::Microphone, false, true));
-        assert!(!silences(MeetingSource::System, false, true));
-        assert!(!silences(MeetingSource::Microphone, false, false));
-        assert!(!silences(MeetingSource::System, false, false));
+        assert!(silences(MeetingSource::Microphone, true, false, false));
+        assert!(silences(MeetingSource::System, true, false, false));
+        assert!(silences(MeetingSource::Microphone, false, true, false));
+        assert!(!silences(MeetingSource::System, false, true, false));
+        assert!(!silences(MeetingSource::Microphone, false, false, false));
+        assert!(!silences(MeetingSource::System, false, false, false));
+    }
+
+    #[test]
+    fn leaving_the_others_out_silences_only_the_call_audio() {
+        assert!(silences(MeetingSource::System, false, false, true));
+        assert!(!silences(MeetingSource::Microphone, false, false, true));
     }
 
     #[test]

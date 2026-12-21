@@ -256,15 +256,14 @@ mod tests {
     fn model_menu_only_lists_downloaded_models_with_their_remembered_language() {
         let mut settings = AppSettings::default();
         settings.remember_transcription(TranscriptionSelection {
-            model: TranscriptionModelId::WhisperLargeV3Turbo,
+            model: TranscriptionModelId::Qwen3Asr06B,
             language: "fr".into(),
         });
         settings.remember_transcription(TranscriptionSelection::default());
         let installed = |model: &ModelDefinition, _: &str| {
             matches!(
                 model.id,
-                TranscriptionModelId::ParakeetUnifiedEnglish
-                    | TranscriptionModelId::WhisperLargeV3Turbo
+                TranscriptionModelId::ParakeetUnifiedEnglish | TranscriptionModelId::Qwen3Asr06B
             )
         };
         let entries = model_menu_entries(&settings, false, installed);
@@ -272,7 +271,7 @@ mod tests {
         assert_eq!(entries[0].title, "Parakeet Unified English · English");
         assert!(entries[0].selected);
         assert!(!entries[0].enabled);
-        assert_eq!(entries[1].title, "Whisper large-v3-turbo · French");
+        assert_eq!(entries[1].title, "Qwen3-ASR 0.6B · French");
         assert!(!entries[1].selected);
         assert!(entries[1].enabled);
         let preparing = model_menu_entries(&settings, true, installed);

@@ -514,7 +514,7 @@ pub(super) mod tests {
         assert_eq!(body["text"], "live 8000");
         assert!(body.get("processed").is_none(), "{body}");
 
-        let (status, body) = refused_transcription(&api, "/transcriptions?model=parakeet_v2");
+        let (status, body) = refused_transcription(&api, "/transcriptions?model=orukeet");
         assert_eq!(status, 409, "{body}");
         assert_eq!(body, r#"{"code":"model-not-ready"}"#);
     }

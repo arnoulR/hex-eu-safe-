@@ -223,6 +223,9 @@ pub struct CalendarMeeting {
     pub end_ms: i64,
     pub attendees: Vec<String>,
     pub link: Option<CallLink>,
+    /// HexS: the invitation announces the recording with
+    /// [`crate::meeting::consent::INVITATION_MARKER`].
+    pub announced: bool,
 }
 
 impl CalendarMeeting {
@@ -254,6 +257,10 @@ impl CalendarMeeting {
                 .filter(|name| !name.is_empty())
                 .collect(),
             link: call_link(event),
+            announced: std::iter::once(event.title.as_str())
+                .chain(event.location.as_deref())
+                .chain(event.notes.as_deref())
+                .any(crate::meeting::consent::announces),
         }
     }
 }
@@ -823,6 +830,7 @@ mod tests {
             end_ms: (start_minute + 30) * MINUTE,
             attendees: vec!["Ana Ruiz".into()],
             link: None,
+            announced: false,
         }
     }
 

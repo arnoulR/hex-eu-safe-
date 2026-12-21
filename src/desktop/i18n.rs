@@ -31,6 +31,7 @@ mod dictation_menu;
 mod dictation_mic;
 mod failures;
 mod french;
+mod hexs_meeting_privacy;
 mod hide_unanswered_invites;
 mod history;
 mod history_actions;
@@ -359,6 +360,7 @@ pub(super) fn all_translations() -> impl Iterator<Item = &'static (&'static str,
         dictation_menu::TRANSLATIONS,
         meeting_mute::TRANSLATIONS,
         meeting_pause::TRANSLATIONS,
+        hexs_meeting_privacy::TRANSLATIONS,
         meeting_import_cli::TRANSLATIONS,
         meeting_exclude_dictation::TRANSLATIONS,
         windows_proxy_sign_in::TRANSLATIONS,

@@ -281,7 +281,7 @@ fn open_arguments(
             if test_build {
                 "anomaly.hex.test"
             } else {
-                "anomaly.hex"
+                "anomaly.hex.s"
             }
             .into(),
         ]),
@@ -333,7 +333,7 @@ mod tests {
         );
         assert_eq!(
             strings(open_arguments(None, false, vars())),
-            [&env[..], &["-b", "anomaly.hex"]].concat()
+            [&env[..], &["-b", "anomaly.hex.s"]].concat()
         );
         assert_eq!(
             strings(open_arguments(None, true, [])),

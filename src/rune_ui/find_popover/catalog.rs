@@ -646,9 +646,16 @@ fn meetings(ui: &Ui, c: &mut Catalog) {
     c.add(m, "meeting-retention", after, tr_both("Keep meetings"))
         .about(tr("Retention"))
         .keywords("retention delete days trash how long");
-    c.add(m, "meeting-audio-retention", after, tr_both("Keep audio"))
-        .about(tr("Retention"))
-        .keywords("retention audio recordings delete trash");
+    c.add(
+        m,
+        "meeting-invitation-notice",
+        recording,
+        tr_both("Invitation notice"),
+    )
+    .about(tr(
+        "Paste it into invitations so everyone knows beforehand. HexS notices the [HexS] marker.",
+    ))
+    .keywords("consent gdpr notice invitation calendar privacy dsgvo einwilligung");
     c.add(m, "meeting-folder", export, tr_both("Transcript folder"))
         .about(tr("Finished meetings are saved here as Markdown"))
         .keywords("folder directory location markdown export save obsidian");

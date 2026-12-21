@@ -17,7 +17,6 @@ pub const LANGUAGES: &[(&str, &str)] = &[
     ("it", "Italian"),
     ("ar", "Arabic"),
     ("hi", "Hindi"),
-    ("bn", "Bangla"),
     ("vi", "Vietnamese"),
     ("ru", "Russian"),
     ("uk", "Ukrainian"),
@@ -26,7 +25,6 @@ pub const LANGUAGES: &[(&str, &str)] = &[
     ("tr", "Turkish"),
     ("sv", "Swedish"),
     ("da", "Danish"),
-    ("no", "Norwegian"),
     ("fi", "Finnish"),
     ("cs", "Czech"),
     ("el", "Greek"),
@@ -36,7 +34,6 @@ pub const LANGUAGES: &[(&str, &str)] = &[
     ("ms", "Malay"),
     ("th", "Thai"),
     ("fa", "Persian"),
-    ("he", "Hebrew"),
     ("bg", "Bulgarian"),
     ("hr", "Croatian"),
     ("et", "Estonian"),
@@ -47,15 +44,19 @@ pub const LANGUAGES: &[(&str, &str)] = &[
     ("sl", "Slovenian"),
     ("mk", "Macedonian"),
     ("fil", "Filipino"),
-    ("km", "Khmer"),
-    ("az", "Azerbaijani"),
-    ("ca", "Catalan"),
 ];
 
 /// Names for the other languages Whisper knows, and Norwegian Bokmål, which
 /// Settings lists only for a model that declares them (an import), after
 /// [`LANGUAGES`].
 pub(crate) const OTHER_LANGUAGES: &[(&str, &str)] = &[
+    // Listed by Hex for Whisper; HexS offers no model that hears them.
+    ("bn", "Bangla"),
+    ("no", "Norwegian"),
+    ("he", "Hebrew"),
+    ("km", "Khmer"),
+    ("az", "Azerbaijani"),
+    ("ca", "Catalan"),
     ("nb", "Norwegian Bokmål"),
     ("nn", "Norwegian Nynorsk"),
     ("ta", "Tamil"),

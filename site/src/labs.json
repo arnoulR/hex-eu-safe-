@@ -376,19 +376,6 @@
     },
     {
       "added": "2026-11-01",
-      "group": "models",
-      "groupTitle": "Models",
-      "id": "parakeet-ultra",
-      "oses": [
-        "macos",
-        "windows",
-        "linux"
-      ],
-      "summary": "Offer Parakeet Ultra, a tuned Parakeet v3 from Moondream, in the speech model list",
-      "title": "Parakeet Ultra"
-    },
-    {
-      "added": "2026-11-01",
       "group": "shortcuts",
       "groupTitle": "Shortcuts",
       "id": "special-keys",

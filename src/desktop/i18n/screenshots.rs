@@ -46,10 +46,10 @@ pub(super) fn entries(
             super::meeting_mute::FRENCH,
             super::meeting_pause::FRENCH,
             super::hexs_meeting_privacy::FRENCH,
+            super::statistics::FRENCH,
             super::meeting_import_cli::FRENCH,
             super::meeting_exclude_dictation::FRENCH,
             super::windows_proxy_sign_in::FRENCH,
-            super::meeting_radar::FRENCH,
             super::meeting_shortcut::FRENCH,
             super::middle_mouse::FRENCH,
             super::shortcut_paste::FRENCH,
@@ -119,10 +119,10 @@ pub(super) fn entries(
             super::meeting_mute::PORTUGUESE,
             super::meeting_pause::PORTUGUESE,
             super::hexs_meeting_privacy::PORTUGUESE,
+            super::statistics::PORTUGUESE,
             super::meeting_import_cli::PORTUGUESE,
             super::meeting_exclude_dictation::PORTUGUESE,
             super::windows_proxy_sign_in::PORTUGUESE,
-            super::meeting_radar::PORTUGUESE,
             super::meeting_shortcut::PORTUGUESE,
             super::middle_mouse::PORTUGUESE,
             super::shortcut_paste::PORTUGUESE,
@@ -192,10 +192,10 @@ pub(super) fn entries(
             super::meeting_mute::RUSSIAN,
             super::meeting_pause::RUSSIAN,
             super::hexs_meeting_privacy::RUSSIAN,
+            super::statistics::RUSSIAN,
             super::meeting_import_cli::RUSSIAN,
             super::meeting_exclude_dictation::RUSSIAN,
             super::windows_proxy_sign_in::RUSSIAN,
-            super::meeting_radar::RUSSIAN,
             super::meeting_shortcut::RUSSIAN,
             super::middle_mouse::RUSSIAN,
             super::shortcut_paste::RUSSIAN,
@@ -265,10 +265,10 @@ pub(super) fn entries(
             super::meeting_mute::HUNGARIAN,
             super::meeting_pause::HUNGARIAN,
             super::hexs_meeting_privacy::HUNGARIAN,
+            super::statistics::HUNGARIAN,
             super::meeting_import_cli::HUNGARIAN,
             super::meeting_exclude_dictation::HUNGARIAN,
             super::windows_proxy_sign_in::HUNGARIAN,
-            super::meeting_radar::HUNGARIAN,
             super::meeting_shortcut::HUNGARIAN,
             super::middle_mouse::HUNGARIAN,
             super::shortcut_paste::HUNGARIAN,
@@ -338,10 +338,10 @@ pub(super) fn entries(
             super::meeting_mute::TURKISH,
             super::meeting_pause::TURKISH,
             super::hexs_meeting_privacy::TURKISH,
+            super::statistics::TURKISH,
             super::meeting_import_cli::TURKISH,
             super::meeting_exclude_dictation::TURKISH,
             super::windows_proxy_sign_in::TURKISH,
-            super::meeting_radar::TURKISH,
             super::meeting_shortcut::TURKISH,
             super::middle_mouse::TURKISH,
             super::shortcut_paste::TURKISH,
@@ -409,6 +409,8 @@ pub(super) fn merged(
 /// Columns: Polish, Chinese (Simplified), Japanese, German, Spanish, Ukrainian.
 #[rustfmt::skip]
 pub(super) const TRANSLATIONS: &[(&str, [&str; 6])] = &[
+    ("Unmute", ["Włącz dźwięk", "取消静音", "ミュート解除", "Ton ein", "Activar sonido", "Увімкнути звук"]),
+    ("Dismiss", ["Ukryj", "忽略", "閉じる", "Ausblenden", "Descartar", "Приховати"]),
     ("Redact", ["Zaczernij", "遮盖", "黒塗り", "Schwärzen", "Censurar", "Зачорнити"]),
     ("Scale Retina to 1x", ["Skaluj Retina do 1x", "将 Retina 缩放到 1x", "Retina を 1x に縮小", "Retina auf 1x skalieren", "Escalar Retina a 1x", "Масштабувати Retina до 1x"]),
     ("Max resolution", ["Maks. rozdzielczość", "最大分辨率", "最大解像度", "Max. Auflösung", "Resolución máxima", "Макс. роздільність"]),
@@ -543,6 +545,8 @@ pub(super) const TRANSLATIONS: &[(&str, [&str; 6])] = &[
 
 #[rustfmt::skip]
 pub(super) const FRENCH: &[(&str, &str)] = &[
+    ("Unmute", "Rétablir le son"),
+    ("Dismiss", "Fermer"),
     ("Redact", "Caviarder"),
     ("Scale Retina to 1x", "Ramener Retina à 1x"),
     ("Max resolution", "Résolution max."),
@@ -579,6 +583,8 @@ pub(super) const FRENCH: &[(&str, &str)] = &[
 
 #[rustfmt::skip]
 pub(super) const PORTUGUESE: &[(&str, &str)] = &[
+    ("Unmute", "Ativar som"),
+    ("Dismiss", "Dispensar"),
     ("Redact", "Ocultar"),
     ("Scale Retina to 1x", "Reduzir Retina para 1x"),
     ("Max resolution", "Resolução máxima"),
@@ -615,6 +621,8 @@ pub(super) const PORTUGUESE: &[(&str, &str)] = &[
 
 #[rustfmt::skip]
 pub(super) const RUSSIAN: &[(&str, &str)] = &[
+    ("Unmute", "Включить звук"),
+    ("Dismiss", "Скрыть"),
     ("Redact", "Закрасить"),
     ("Scale Retina to 1x", "Масштабировать Retina до 1x"),
     ("Max resolution", "Макс. разрешение"),
@@ -652,6 +660,8 @@ pub(super) const RUSSIAN: &[(&str, &str)] = &[
 /// Hungarian, for the strings above.
 #[rustfmt::skip]
 pub(super) const HUNGARIAN: &[(&str, &str)] = &[
+    ("Unmute", "Hang vissza"),
+    ("Dismiss", "Bezárás"),
     ("Redact", "Kitakarás"),
     ("Scale Retina to 1x", "Retina méretezése 1x-re"),
     ("Max resolution", "Max. felbontás"),
@@ -688,6 +698,8 @@ pub(super) const HUNGARIAN: &[(&str, &str)] = &[
 
 #[rustfmt::skip]
 pub(super) const TURKISH: &[(&str, &str)] = &[
+    ("Unmute", "Sesi aç"),
+    ("Dismiss", "Kapat"),
     ("Redact", "Karart"),
     ("Scale Retina to 1x", "Retina'yı 1x'e ölçekle"),
     ("Max resolution", "En yüksek çözünürlük"),

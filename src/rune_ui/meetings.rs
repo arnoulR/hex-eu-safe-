@@ -30,7 +30,6 @@ mod again;
 pub(in crate::rune_ui) mod audio_source;
 mod detail;
 mod fixture;
-pub(in crate::rune_ui) mod radar_terms;
 mod selection;
 mod setup;
 mod tags;
@@ -307,7 +306,6 @@ pub(super) struct MeetingsPane {
     copied: Option<(String, String)>,
     pub(super) start_pending: bool,
     pub(super) stop_pending: bool,
-    pub(in crate::rune_ui) radar_terms: radar_terms::RadarTermsDraft,
     /// Where Linux and Windows perform meeting requests.
     #[cfg(not(target_os = "macos"))]
     pub(super) local: super::meetings_host::LocalMeetings,
@@ -1343,4 +1341,31 @@ mod tests {
         assert!(label.contains("OpenCode"), "{label}");
         assert!(!label.contains("Apple Intelligence"), "{label}");
     }
+}
+
+/// Linux and Windows: the listing and a chosen transcript folder, from the
+/// meetings the window keeps itself.
+#[cfg(not(target_os = "macos"))]
+pub(super) fn poll_local(ui: &mut Ui) -> bool {
+    let mut changed = false;
+    if ui.pane == super::Pane::Meetings
+        && available(ui)
+        && let Some(listed) = ui.meetings.local.meetings()
+    {
+        ui.meetings.adopt(listed);
+        changed = true;
+    }
+    match ui.meetings.local.chosen_folder() {
+        Some(Ok(folder)) => {
+            ui.platform.meeting_folder_error = None;
+            ui.update(|settings| settings.meetings.output_folder = Some(folder));
+            changed = true;
+        }
+        Some(Err(error)) => {
+            ui.platform.meeting_folder_error = Some(error);
+            changed = true;
+        }
+        None => {}
+    }
+    changed
 }

@@ -183,7 +183,10 @@ Code: `src/transcription/definitions.rs` (`hexs_offers`), `src/transcription/mod
 
 ### 8. No automatic updates, and a separate identity
 
-HexS never checks Hex's update server and never installs Hex releases (`src/updater.rs`). It runs
+HexS never checks Hex's update server and never installs Hex releases: the in-app updater is a
+Cargo feature, `updater`, off by default, so a normal build contains no update checks, release
+notes, or `anoma.ly/release` requests (`src/updater_off.rs`), and Settings shows no Update channel
+or Check for updates. A saved `updates.channel` is ignored. It runs
 under its own name, bundle id (`anomaly.hex.s`), URL scheme (`hexs://`) and data folders
 (`…/Application Support/hexs`, `~/.config/hexs`).
 
@@ -195,6 +198,19 @@ under its own name, bundle id (`anomaly.hex.s`), URL scheme (`hexs://`) and data
   computer, so each one's retention applies to its own data only.
 
 **Limits.** You have to update HexS yourself, including for security fixes from upstream.
+
+### 9. Nothing sent to a hosted model behind your back
+
+HexS removes two features that sent content to OpenCode's hosted gateway (`opencode.ai`):
+
+- **Labs › Meeting radar**, which sent the last remote words of a running meeting to a hosted
+  model to spot watched names or topics. The lab, its alert card, its Watch terms row and its
+  call-audio mute are gone. An old `labs.meeting_radar` or `labs.meeting_radar_terms` in
+  `settings.json` loads without error and is ignored.
+- **Annotate's Jev routing** (Auto-send with Jev, `hex annotate route --ask-jev`), which sent a
+  capture's screen text, speech and open session titles to a hosted model to pick a session.
+  Annotate still routes captures with saved rules and local weighing only. An old `jevRouting`
+  or `jevApiKey` in Scrawl's config or in `capture.routing` is ignored.
 
 ## What HexS does not change
 

@@ -24,9 +24,6 @@ pub(super) enum Notice {
     /// Hex leaves the microphone out of the recording (Labs › Mute the
     /// microphone while recording).
     Muted,
-    /// Call playback is muted to ears while Hex keeps recording (Labs ›
-    /// Meeting radar).
-    CallAudioMuted,
     /// The microphone is digitally silent (#1518).
     Silent,
     /// For its first seconds, an automatic recording says so.
@@ -42,7 +39,6 @@ impl Notice {
         match self {
             Notice::Paused => tr("Recording paused"),
             Notice::Muted => tr("Microphone muted"),
-            Notice::CallAudioMuted => tr("Call audio muted"),
             Notice::Silent => tr("Microphone is silent"),
             Notice::Automatic => tr("Started automatically"),
             consent => super::recording_switches::consent_notice_text(consent),
@@ -51,11 +47,9 @@ impl Notice {
 
     fn color(self, p: Paint) -> rune::Color {
         match self {
-            Notice::Paused
-            | Notice::Muted
-            | Notice::CallAudioMuted
-            | Notice::OthersAnnounced
-            | Notice::OthersObjected => p.muted(),
+            Notice::Paused | Notice::Muted | Notice::OthersAnnounced | Notice::OthersObjected => {
+                p.muted()
+            }
             Notice::Silent | Notice::OthersPending => p.warning(),
             Notice::Automatic => p.faint(),
         }
@@ -94,8 +88,6 @@ pub(super) fn recording_notice(shown: &Recording) -> Option<Notice> {
         Some(notice)
     } else if crate::meeting::microphone_muted() {
         Some(Notice::Muted)
-    } else if crate::meeting::playback_muted() {
-        Some(Notice::CallAudioMuted)
     } else if shown.warning.is_some() {
         Some(Notice::Silent)
     } else if shown.automatic && shown.started.elapsed() < AUTOMATIC_LABEL {
@@ -339,12 +331,8 @@ pub(super) fn show_anchor(
     saved()
 }
 
-/// Places a capsule's body in its window's corner, with any active Labs ›
-/// Meeting radar alert card stacked quietly beside the recording pill.
+/// Places a capsule's body in its window's corner.
 fn in_corner(capsule: &Capsule, body: El) -> El {
-    let alert = matches!(capsule.drawn(), Some(State::Recording { .. }))
-        .then(|| super::radar::card(glass::paint(true, capsule.scale.get()), capsule))
-        .flatten();
     let column = col()
         .key("capsule")
         .w_full()
@@ -356,9 +344,9 @@ fn in_corner(capsule: &Capsule, body: El) -> El {
         column.items_start()
     };
     if capsule.corner.is_top() {
-        column.justify_start().gap(8.0).child(body).children(alert)
+        column.justify_start().gap(8.0).child(body)
     } else {
-        column.justify_end().gap(8.0).children(alert).child(body)
+        column.justify_end().gap(8.0).child(body)
     }
 }
 
@@ -1324,14 +1312,9 @@ pub(super) fn agent_prompt(hex: &str, id: &str, title: &str, recording: Option<u
 /// stays at its largest, and only the `.hit()` pill takes the pointer.
 pub(super) fn recording_window_size(open: Option<f32>, shown: Option<&Recording>) -> (f32, f32) {
     if cfg!(target_os = "windows") {
-        let (w, h) = match open {
+        match open {
             Some(foot) => open_window(shown, foot),
             None => rest_window(shown),
-        };
-        if crate::labs::meeting_radar() {
-            (w.max(RECORDING_WINDOW.0), h + super::radar::WINDOW_EXTRA)
-        } else {
-            (w, h)
         }
     } else {
         super::recording_switches::fixed_window()

@@ -1,7 +1,6 @@
 //! Annotate's Auto-send rules: the Annotate pane's row in `After an annotation`
 //! (stacked icons + rule count) and the `Auto-send rules` modal sheet for
-//! managing site/subpath, terminal-folder, and app rules plus the conditional
-//! `Auto-send with Jev` toggle.
+//! managing site/subpath, terminal-folder, and app rules.
 
 use std::path::Path;
 use std::sync::mpsc::{Receiver, sync_channel};
@@ -14,15 +13,14 @@ use rune_kit::{
 };
 use rune_theme_opencode::icons as oc;
 use scrawl_capture::RuleKind;
-use scrawl_capture::routing::policy::AutoSend;
 
 use crate::capture_host::routing::rule_match::{display_site, shorten_home, site_is_subpath};
-use crate::capture_host::{RouteDest, jev_available, recent_sessions};
+use crate::capture_host::{RouteDest, recent_sessions};
 use crate::desktop::i18n::{tr, tr_fill};
 use crate::rune_ui::controls::{
     ButtonKind, CardRow, METRICS, ModalWidth, Paint, button, card, folder_label, icon_row,
     modal_panel, modal_scroll_body, modal_sheet, note, section_with, segmented, setting_row,
-    toggle_row, value_button, value_font,
+    value_button, value_font,
 };
 use crate::rune_ui::{Modal, Pane, Ui, icons};
 const ICON: f32 = 20.0;
@@ -35,18 +33,14 @@ const RELOAD_EVERY: f64 = 10.0;
 const PICKER_WIDTH: f32 = 300.0;
 const PICKER_HEIGHT: f32 = 320.0;
 
-/// Loaded snapshot from the background OpenCode / Jev probe.
+/// Loaded snapshot from the background OpenCode probe.
 struct ProbeResult {
-    jev_available: bool,
     sessions: Vec<RouteDest>,
 }
 
 /// Runtime UI state for the `Auto-send rules` modal sheet.
 #[derive(Default)]
 pub(crate) struct Routing {
-    /// Whether Jev has an active credential available; controls whether the
-    /// top `Auto-send with Jev` toggle card is shown.
-    jev_available: bool,
     /// OpenCode sessions loaded off the UI thread while the sheet is open.
     sessions: Vec<RouteDest>,
     loader: Option<Receiver<ProbeResult>>,
@@ -203,32 +197,8 @@ fn eligible_apps(ui: &Ui) -> Vec<(String, String)> {
     apps
 }
 
-/// Whether Jev auto-send is currently enabled in persisted settings.
-fn jev_auto_send_on(ui: &Ui) -> bool {
-    ui.settings.capture.routing.config().jev_auto_send()
-}
-
-/// Toggles `Auto-send with Jev` between `Confident` (+ `jev_routing` +
-/// `smart_routing`) and `Rules` (clearing `jev_routing`, so Jev is never
-/// asked; `smart_routing` stays, since it only weighs evidence locally).
-fn toggle_jev(ui: &mut Ui) {
-    let enable = !jev_auto_send_on(ui);
-    ui.update(|settings| {
-        settings.capture.routing.update(|config| {
-            if enable {
-                config.auto_send = AutoSend::Confident;
-                config.jev_routing = true;
-                config.smart_routing = true;
-            } else {
-                config.auto_send = AutoSend::Rules;
-                config.jev_routing = false;
-            }
-        });
-    });
-}
-
 /// Opens the `Auto-send rules` modal sheet and kicks off a fresh background
-/// probe of Jev availability and OpenCode sessions.
+/// probe of OpenCode sessions.
 pub(crate) fn open(ui: &mut Ui) {
     close_picker(ui);
     ui.open_modal(Modal::RoutingRules);
@@ -288,7 +258,7 @@ fn flush_sessions(ui: &mut Ui) -> bool {
     }
 }
 
-/// Polls Jev availability and OpenCode sessions off the UI thread ONLY while
+/// Polls OpenCode sessions off the UI thread ONLY while
 /// the `Auto-send rules` modal sheet is open. Loads the app catalog when
 /// Annotate shows app rules so stacked icons resolve.
 pub(crate) fn poll(ui: &mut Ui, clock: f64, visible: bool) -> bool {
@@ -297,10 +267,6 @@ pub(crate) fn poll(ui: &mut Ui, clock: f64, visible: bool) -> bool {
         && let Ok(result) = loader.try_recv()
     {
         ui.routing.loader = None;
-        if ui.routing.jev_available != result.jev_available {
-            ui.routing.jev_available = result.jev_available;
-            changed = true;
-        }
         if ui.routing.picker.is_open() {
             // A picker covers the list: adopting a reordered one would move
             // rows under the pointer mid-selection.
@@ -336,12 +302,8 @@ pub(crate) fn poll(ui: &mut Ui, clock: f64, visible: bool) -> bool {
         ui.routing.read_at = Some(clock);
         let (sender, receiver) = sync_channel(1);
         std::thread::spawn(move || {
-            let jev = jev_available(Duration::from_millis(500));
             let sessions = recent_sessions(Duration::from_secs(2)).unwrap_or_default();
-            let _ = sender.send(ProbeResult {
-                jev_available: jev,
-                sessions,
-            });
+            let _ = sender.send(ProbeResult { sessions });
         });
         ui.routing.loader = Some(receiver);
     }
@@ -353,8 +315,6 @@ pub(crate) fn poll(ui: &mut Ui, clock: f64, visible: bool) -> bool {
 pub(crate) fn fixture(ui: &mut Ui, open_sheet: bool, adding: bool) {
     crate::rune_ui::modes::fixture_call_catalog(ui);
     ui.settings.capture.routing.update(|config| {
-        config.auto_send = AutoSend::Confident;
-        config.jev_routing = true;
         config.smart_routing = true;
         config.sites.clear();
         config
@@ -373,7 +333,6 @@ pub(crate) fn fixture(ui: &mut Ui, open_sheet: bool, adding: bool) {
             .insert("com.tinyspeck.slackmacgap".into(), "ses_home".into());
     });
     ui.routing = Routing {
-        jev_available: true,
         sessions: vec![
             RouteDest {
                 session: "ses_acme".into(),
@@ -499,11 +458,7 @@ pub(crate) fn settings_row(ui: &Ui, p: Paint) -> El {
         1 => tr("1 rule").to_owned(),
         n => tr_fill("{} rules", &n.to_string()),
     };
-    let description = if jev_auto_send_on(ui) {
-        tr("Saved rules and Jev")
-    } else {
-        tr("Send matching annotations automatically")
-    };
+    let description = tr("Send matching annotations automatically");
     let control = row()
         .key("routing-controls")
         .gap(6.0)
@@ -962,21 +917,6 @@ fn save_new_rule(ui: &mut Ui) {
 
 fn rules_view(ui: &Ui, p: Paint, menus: &mut Vec<El>) -> Vec<El> {
     let mut sections = Vec::new();
-    // Show the Jev auto-send toggle ONLY when Jev is available.
-    if ui.routing.jev_available {
-        sections.push(card(
-            p,
-            "jev-card",
-            vec![toggle_row(
-                p,
-                "auto-send-jev",
-                tr("Auto-send with Jev"),
-                tr("When no rule matches, send if Jev is sure. Every send waits 1.5 seconds with Undo."),
-                jev_auto_send_on(ui),
-                toggle_jev,
-            )],
-        ));
-    }
     let add = Button::new(tr("Add rule"))
         .icon(&oc::PLUS_SMALL)
         .variant(ButtonVariant::Ghost)
@@ -1003,16 +943,14 @@ fn rules_view(ui: &Ui, p: Paint, menus: &mut Vec<El>) -> Vec<El> {
             .collect()
     };
     sections.push(section_with(p, "rules", tr("Rules"), add, rows));
-    if !ui.routing.jev_available {
-        sections.push(
-            note(
-                "undo-hold",
-                tr("Each send waits 1.5 seconds first, so you can Undo it."),
-                p.muted(),
-            )
-            .mt(-4.0),
-        );
-    }
+    sections.push(
+        note(
+            "undo-hold",
+            tr("Each send waits 1.5 seconds first, so you can Undo it."),
+            p.muted(),
+        )
+        .mt(-4.0),
+    );
     sections
 }
 
@@ -1309,30 +1247,12 @@ mod tests {
     use crate::rune_ui::scenes::mac_fixture;
 
     #[test]
-    fn jev_toggle_is_conditional_and_switches_between_confident_and_rules() {
-        let mut ui = mac_fixture();
-        ui.routing.jev_available = false;
+    fn the_sheet_lists_rules_and_the_undo_note() {
+        let ui = mac_fixture();
         let p = Paint::new(true, 2.0);
         let mut menus = Vec::new();
         let sections = rules_view(&ui, p, &mut menus);
-        assert_eq!(sections.len(), 2, "rules + undo hold note without Jev card");
-
-        ui.routing.jev_available = true;
-        let sections = rules_view(&ui, p, &mut menus);
-        assert_eq!(sections.len(), 2, "Jev card + rules without redundant note");
-
-        assert!(!jev_auto_send_on(&ui));
-        toggle_jev(&mut ui);
-        let cfg = ui.settings.capture.routing.config();
-        assert_eq!(cfg.auto_send, AutoSend::Confident);
-        assert!(cfg.jev_routing && cfg.smart_routing);
-
-        toggle_jev(&mut ui);
-        let cfg = ui.settings.capture.routing.config();
-        assert_eq!(cfg.auto_send, AutoSend::Rules);
-        assert!(!cfg.jev_routing, "Jev is turned off, not just auto-send");
-        assert!(cfg.smart_routing, "weighing evidence stays a local choice");
-        assert!(!jev_auto_send_on(&ui));
+        assert_eq!(sections.len(), 2, "rules + undo hold note");
     }
 
     #[test]
@@ -1570,11 +1490,11 @@ mod tests {
             done_before[1] >= dialog[1] && done_before[1] + done_before[3] <= dialog[1] + dialog[3],
             "Done button stays inside dialog: {done_before:?} in {dialog:?}"
         );
-        let jev_card = rect_of(&rt, "jev-card");
+        let first = rect_of(&rt, "rule0");
         let vp = rect_of(&rt, "routing-rules-body");
         assert!(
-            jev_card[1] >= vp[1] && jev_card[1] + jev_card[3] <= vp[1] + vp[3],
-            "Auto-send with Jev card starts visible: {jev_card:?} in {vp:?}"
+            first[1] >= vp[1] && first[1] + first[3] <= vp[1] + vp[3],
+            "the first rule starts visible: {first:?} in {vp:?}"
         );
         let content = rect_of(&rt, "routing-rules-body/body-content");
         assert!(
@@ -1821,7 +1741,6 @@ mod tests {
         let (sender, receiver) = std::sync::mpsc::sync_channel(1);
         sender
             .send(ProbeResult {
-                jev_available: true,
                 sessions: vec![RouteDest {
                     session: "ses_new".into(),
                     name: "NEW".into(),

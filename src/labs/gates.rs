@@ -107,23 +107,6 @@ pub fn speaker_diarization() -> bool {
     feature_on(Feature::SpeakerDiarization)
 }
 
-/// Labs › Meeting radar: mute call playback to your ears while Hex keeps
-/// recording and transcribing, and show a quiet alert card on the recording
-/// pill when remote speakers mention watched names or topics (macOS developer
-/// builds; read at capture, the recording pill, and the watcher).
-pub fn meeting_radar() -> bool {
-    feature_on(Feature::MeetingRadar)
-}
-
-/// Normalized watch terms for Labs › Meeting radar.
-pub fn meeting_radar_terms() -> Vec<String> {
-    ensure_loaded();
-    MEETING_RADAR_TERMS
-        .read()
-        .unwrap_or_else(|error| error.into_inner())
-        .clone()
-}
-
 /// Labs › Google Meet speaker names: while a meeting records a
 /// call in a browser, read the installed Google Meet app's window for who is
 /// speaking (Windows; read where the speaker reader starts and at each of

@@ -70,6 +70,8 @@ pub(super) enum Pane {
     /// Recorded calls and their settings, or the setup screen while off.
     Meetings,
     History,
+    /// Statistics: words, dictations, speed, apps, and hours.
+    Statistics,
     /// Annotate (Scrawl's captures inside Hex): past annotations (or captures
     /// when Labs › Screenshots is on) and its settings, switched in the header.
     #[cfg(hex_capture)]
@@ -96,6 +98,7 @@ impl Pane {
         Pane::Modes,
         Pane::Meetings,
         Pane::History,
+        Pane::Statistics,
         #[cfg(hex_capture)]
         Pane::Annotate,
         Pane::VoiceFilter,
@@ -110,6 +113,8 @@ impl Pane {
             Pane::HudLab | Pane::Activity => false,
             // Labs › Modes editor; scenes render the pane without the lab.
             Pane::Modes => ui.settings.labs.modes_editor,
+            // Statistics, on every OS.
+            Pane::Statistics => true,
             // An ordinary item on every OS even while off: the pane itself
             // offers to turn it on. Hidden only when an organization locks it.
             Pane::Meetings => {
@@ -150,6 +155,7 @@ impl Pane {
             Pane::Output => tr("Output"),
             Pane::Modes => tr("Modes"),
             Pane::History => tr("History"),
+            Pane::Statistics => tr("Statistics"),
             Pane::Meetings => tr("Meetings"),
             #[cfg(hex_capture)]
             Pane::Annotate => tr("Annotate"),
@@ -171,6 +177,7 @@ impl Pane {
             Pane::Output => "Output",
             Pane::Modes => "Modes",
             Pane::History => "History",
+            Pane::Statistics => "Statistics",
             Pane::Meetings => "Meetings",
             #[cfg(hex_capture)]
             Pane::Annotate => "Annotate",
@@ -190,6 +197,7 @@ impl Pane {
             Pane::Output => "nav-output",
             Pane::Modes => "nav-modes",
             Pane::History => "nav-history",
+            Pane::Statistics => "nav-statistics",
             Pane::Meetings => "nav-meetings",
             #[cfg(hex_capture)]
             Pane::Annotate => "nav-annotate",
@@ -209,6 +217,7 @@ impl Pane {
             Pane::Output => &OUTPUT_ICON,
             Pane::Modes => &MODES_ICON,
             Pane::History => &HISTORY_ICON,
+            Pane::Statistics => &icons::CHART,
             Pane::Meetings => &MEETINGS_ICON,
             #[cfg(hex_capture)]
             Pane::Annotate => &SCRAWL_ICON,
@@ -476,7 +485,8 @@ fn footer(ui: &Ui, p: Paint, cx: &Cx<Ui>) -> El {
     let status = ui.view.as_ref().map(|view| &view.update_status);
     // The refresh button stands in for "Check for updates" while nothing
     // else is happening; a check already running can't be asked for again.
-    let check = match status {
+    // HexS without the `updater` feature never shows it.
+    let check = match status.filter(|_| cfg!(feature = "updater")) {
         Some(DesktopUpdateStatus::Current | DesktopUpdateStatus::Failed) => {
             Some(check_button(p, true))
         }

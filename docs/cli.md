@@ -85,7 +85,7 @@ hex
 │   ├── list [--limit N]           the newest captures in the captures folder
 │   ├── show <capture>             one capture's words, files, and where it went
 │   ├── send <capture> [--to <session>] [--always]  send it to an OpenCode session
-│   ├── route <capture> [--ask-jev]  what routing sees and decides; sends nothing
+│   ├── route <capture>            what routing sees and decides; sends nothing
 │   └── inspect|zoom|frames|skill  Labs: read a capture for a coding agent (off by default)
 ├── screenshot [--pick]           Labs (macOS): capture the display under the pointer using After capture actions; print the saved path or confirm capture if no file was exported. --pick opens the picker, where the timer can be armed for one shot
 ├── labs [on|off <feature>]       list Labs features or turn one on/off; edits settings.json
@@ -385,8 +385,8 @@ capsule's Undo follows it. Without `--to` it goes where the capture's route
 newest capture only, also saves a rule sending its site or app there, as the
 capsule's ⇧⏎ does. Its reply says what became of it (`Sent to …`,
 `Queued for …` when OpenCode didn't answer, which Hex retries). `route` is
-what routing sees and decides (`--explain` is accepted); `--ask-jev` asks Jev
-again, one network call. An unknown capture is refused with `not-found`.
+what routing sees and decides (`--explain` is accepted); it makes no network
+call. An unknown capture is refused with `not-found`.
 
 `inspect`, `zoom`, `frames`, and `skill` are Labs › Agent tools for captures
 (`labs.annotate_agent_tools`, off by default; `hex labs on
@@ -659,7 +659,7 @@ history-clear | check-for-updates | launch-at-login {enabled?}
 vocabulary-list | vocabulary-add {term, sounds_like} | vocabulary-remove {term}
 scrawl-capture {action}                          action: start | stop | cancel | status; Annotate
 scrawl-capture-list {limit?} | scrawl-capture-show {capture}
-scrawl-capture-send {capture, to?, always?} | scrawl-capture-route {capture, ask_jev}
+scrawl-capture-send {capture, to?, always?} | scrawl-capture-route {capture}
 ```
 
 Optional fields may be left out. `hex start` and `hex logs` are local and have

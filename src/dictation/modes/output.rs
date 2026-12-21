@@ -415,6 +415,16 @@ pub(crate) fn deliver_with_flags(
 
     let recorded = history
         .and_then(|history| record_history(history, input.target, inserted.sent, &mut input));
+    // Statistics counts what History keeps, so History retention Off
+    // counts nothing. It stores the word count, the recorded time and the
+    // application's file name, never the text.
+    if recorded.is_some() {
+        crate::statistics::store::note(
+            input.text.split_whitespace().count(),
+            input.audio_ms,
+            input.application.as_deref(),
+        );
+    }
 
     if input.target.inserts() {
         adapter.remember_last(

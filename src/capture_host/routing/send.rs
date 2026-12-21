@@ -693,7 +693,8 @@ pub(super) fn deliver(
                 session: dest.session.clone(),
                 to,
                 undo,
-                offer: routing::learn_capture(bundle, &dest.session),
+                // Rule learning came with Jev routing, which HexS removed.
+                offer: None,
             },
             Delivery::Queued { error, .. } => {
                 let remembered = !is_hex_bundle

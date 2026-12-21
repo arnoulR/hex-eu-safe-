@@ -128,7 +128,7 @@ impl AppearanceTheme {
     }
 }
 
-/// The `labs` switches (`crate::labs`), each off by default; older Labs features keep their own keys, and retired switches (`labs.enabled`, `labs.playground`, `labs.collapsible_meeting_sections`, `labs.meeting_platform_icons`, `labs.transcribe_files`, `labs.restore_shortcut_default`, `labs.yearly_stats`, `labs.dictate_while_annotating`, `labs.cleanup_tagger`, `labs.cleanup_tagger_v2`, `labs.screen_vocabulary`, `labs.learn_from_corrections`, `labs.live_chapters`, `labs.meeting_import`, `labs.transcript_edits`, `labs.meeting_speaker_names`, `labs.failure_notices`, `labs.confirm_long_cancels`, `labs.meeting_indicator_display`, `labs.calendar_bulk_select`, `labs.paste_last_picker`, and the earlier graduated meeting labs) are ignored.
+/// The `labs` switches (`crate::labs`), each off by default; older Labs features keep their own keys, and retired switches (`labs.enabled`, `labs.playground`, `labs.collapsible_meeting_sections`, `labs.meeting_platform_icons`, `labs.transcribe_files`, `labs.restore_shortcut_default`, `labs.yearly_stats`, `labs.dictate_while_annotating`, `labs.cleanup_tagger`, `labs.cleanup_tagger_v2`, `labs.screen_vocabulary`, `labs.learn_from_corrections`, `labs.live_chapters`, `labs.meeting_import`, `labs.transcript_edits`, `labs.meeting_speaker_names`, `labs.failure_notices`, `labs.confirm_long_cancels`, `labs.meeting_indicator_display`, `labs.calendar_bulk_select`, `labs.paste_last_picker`, `labs.meeting_radar`, `labs.meeting_radar_terms`, `labs.statistics`, and the earlier graduated meeting labs) are ignored.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(default)]
 pub struct LabsSettings {
@@ -424,12 +424,6 @@ pub struct LabsSettings {
     /// malformed saved value is dropped by the settings loader, so this
     /// reads as all computer audio.
     pub meeting_audio_source_choice: crate::meeting::audio_source::SourceChoice,
-    /// Mute call playback to your ears while Hex keeps recording and
-    /// transcribing, and alert on watched names or topics in remote speech
-    /// (macOS developer builds; Labs › Meeting radar).
-    pub meeting_radar: bool,
-    /// Watched names or topics for Labs › Meeting radar.
-    pub meeting_radar_terms: Vec<String>,
     /// `meetings.hotkey` starts a meeting recording when idle and stops the
     /// active one when recording (every OS; Labs › Meeting shortcut).
     pub meeting_shortcut: bool,
@@ -892,8 +886,6 @@ impl Default for LabsSettings {
             speaker_diarization: false,
             meeting_audio_source: false,
             meeting_audio_source_choice: crate::meeting::audio_source::SourceChoice::All,
-            meeting_radar: false,
-            meeting_radar_terms: Vec::new(),
             meeting_shortcut: false,
             groups: std::collections::BTreeMap::new(),
             stop_when_call_ends: None,

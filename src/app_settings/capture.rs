@@ -50,9 +50,8 @@ impl Default for CaptureSettings {
 }
 
 /// Scrawl's router settings (`scrawl_capture::RouterConfig`, its
-/// camelCase JSON). Never holds a Jev key: Jev is called with
-/// `$OPENCODE_API_KEY` or OpenCode's own credential, so `hex settings`
-/// never shows one.
+/// camelCase JSON). HexS has no Jev routing: an old `jevRouting` or
+/// `jevApiKey` is dropped when read and never saved.
 #[cfg(hex_capture)]
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
 #[serde(
@@ -61,14 +60,13 @@ impl Default for CaptureSettings {
 )]
 pub struct CaptureRouting(scrawl_capture::RouterConfig);
 
-// The config's only non-`Eq` field is a JSON value, which compares totally.
+// Every field of the config compares totally.
 #[cfg(hex_capture)]
 impl Eq for CaptureRouting {}
 
 #[cfg(hex_capture)]
 impl From<scrawl_capture::RouterConfig> for CaptureRouting {
-    fn from(mut config: scrawl_capture::RouterConfig) -> Self {
-        config.jev_api_key = None;
+    fn from(config: scrawl_capture::RouterConfig) -> Self {
         Self(config)
     }
 }
@@ -121,11 +119,9 @@ impl CaptureRouting {
         config
     }
 
-    /// Updates the router configuration in place while preserving the invariant
-    /// that `capture.routing` never persists a Jev API key.
+    /// Updates the router configuration in place.
     pub fn update(&mut self, edit: impl FnOnce(&mut scrawl_capture::RouterConfig)) {
         edit(&mut self.0);
-        self.0.jev_api_key = None;
     }
 }
 

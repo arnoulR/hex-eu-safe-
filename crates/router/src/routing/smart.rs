@@ -121,12 +121,12 @@ pub enum Source {
     /// A `routing.sites` rule covering the tab's URL. Obeyed ahead of weighing when it finds a
     /// session.
     Rule,
-    /// A `routing.apps` rule covering the captured app (Jev routing). Obeyed like a site rule.
+    /// A `routing.apps` rule covering the captured app. Obeyed like a site rule.
     AppRule,
     /// A `routing.terminals` rule covering the captured terminal's folder. Obeyed like a site
     /// rule.
     TerminalRule,
-    /// The git working tree the captured app's executable runs from (Jev routing): a dev build
+    /// The git working tree the captured app's executable runs from: a dev build
     /// names its project like a localhost port does.
     DevBuild,
     /// The tab registered through `/sdk.js`.
@@ -403,10 +403,9 @@ pub enum Basis {
     Recorded,
     Clue(Source),
     Recent,
-    /// Jev's pick (`jev`).
-    Jev,
-    /// HOME, where captures go when Jev can't tell.
-    JevHome,
+    /// HOME, where captures go when nothing else decides (`jevHome` in older records).
+    #[serde(alias = "jevHome")]
+    Home,
 }
 
 impl Basis {
@@ -416,8 +415,7 @@ impl Basis {
             Self::Recorded => "recorded",
             Self::Clue(source) => source.label(),
             Self::Recent => "recent",
-            Self::Jev => "jev",
-            Self::JevHome => "jev-home",
+            Self::Home => "home",
         }
     }
 }
@@ -761,7 +759,7 @@ pub fn names_word(candidate: &Candidate, word: &str) -> bool {
 }
 
 /// The sessions a dev build's checkout names by the repository's own words, when none sits in the
-/// folder: `anomaly-rune-ui` names a session titled "Rune UI". Jev's shortlist puts these before
+/// folder: `anomaly-rune-ui` names a session titled "Rune UI". The shortlist puts these before
 /// the newest sessions fill it.
 pub fn dev_build_named(evidence: &Evidence) -> Vec<Candidate> {
     let mut found: Vec<Candidate> = Vec::new();
@@ -1114,8 +1112,7 @@ pub fn destination_of(to: &Scored, url: Option<&str>) -> Destination {
         Some(Basis::Chosen) => "chosen",
         Some(Basis::Recorded) => "recorded",
         Some(Basis::Clue(source)) => source.via(),
-        Some(Basis::Jev) => "jev",
-        Some(Basis::JevHome) => "jev-home",
+        Some(Basis::Home) => "home",
         Some(Basis::Recent) | None => "weighed",
     };
     Destination {

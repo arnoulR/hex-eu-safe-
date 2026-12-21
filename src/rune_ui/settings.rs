@@ -1230,18 +1230,20 @@ pub(super) fn shortcut_caps(binding: &HotkeyBinding, side_picker: bool) -> Vec<S
 /// Stable or Dev shows only while this install updates itself: test,
 /// source, managed, and package-manager installs never check a channel.
 pub(super) fn updates_itself(ui: &Ui) -> bool {
-    ui.view.as_ref().is_some_and(|view| {
-        matches!(
-            view.update_status,
-            DesktopUpdateStatus::Checking
-                | DesktopUpdateStatus::Current
-                | DesktopUpdateStatus::Failed
-                | DesktopUpdateStatus::Downloading
-                | DesktopUpdateStatus::Available
-                | DesktopUpdateStatus::ReadyToRestart
-                | DesktopUpdateStatus::SwitchAvailable { .. }
-        )
-    })
+    // HexS without the `updater` feature has no Update channel to choose.
+    cfg!(feature = "updater")
+        && ui.view.as_ref().is_some_and(|view| {
+            matches!(
+                view.update_status,
+                DesktopUpdateStatus::Checking
+                    | DesktopUpdateStatus::Current
+                    | DesktopUpdateStatus::Failed
+                    | DesktopUpdateStatus::Downloading
+                    | DesktopUpdateStatus::Available
+                    | DesktopUpdateStatus::ReadyToRestart
+                    | DesktopUpdateStatus::SwitchAvailable { .. }
+            )
+        })
 }
 
 /// Issue 767: the window takes Menu alone only with Labs › Special keys

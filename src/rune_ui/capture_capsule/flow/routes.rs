@@ -210,7 +210,7 @@ mod tests {
         flow.input(Input::Shift(true), 0.2);
         flow.input(Input::Shift(false), 0.3);
         assert_eq!(sessions(&flow), shown, "pointing and Shift");
-        // Jev's pick replaces the answer: Hex on top, the recent ones
+        // A refined pick replaces the answer: Hex on top, the recent ones
         // re-sorted by their latest activity, and one more session.
         flow.input(
             Input::Refined(guess_of(

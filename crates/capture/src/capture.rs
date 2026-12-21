@@ -2176,7 +2176,7 @@ mod tests {
     }
 
     #[test]
-    fn window_mode_route_context_populates_app_pid_without_jev() {
+    fn window_mode_route_context_populates_app_pid() {
         let windows = vec![
             crate::windows::RawWindow {
                 id: 10,

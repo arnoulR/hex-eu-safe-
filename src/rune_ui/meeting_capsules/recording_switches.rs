@@ -1,7 +1,7 @@
 //! The open recording pill's switch rows, between Stop and the copies: Pause
 //! or Resume (Labs › Pause meeting recordings, #4161), Mute or Unmute the
-//! microphone (Labs › Mute the microphone while recording), and Labs ›
-//! Meeting radar's call-audio mute. Each row shows only while its lab is on.
+//! microphone (Labs › Mute the microphone while recording). Each row shows
+//! only while its lab is on.
 //! HexS adds its consent rows to every recording ([`crate::meeting::consent`]):
 //! Everyone agreed and Copy notice for the chat until someone confirms, then
 //! Someone objects, and none once someone did.
@@ -25,7 +25,7 @@ fn mute_row_on() -> bool {
 
 /// The room the switch rows add to the open pill's action block.
 pub(super) fn height() -> f32 {
-    room(pause_row_on(), mute_row_on(), crate::labs::meeting_radar())
+    room(pause_row_on(), mute_row_on())
         + consent_rows(crate::meeting::consent::others_consent()) as f32 * (ROW_HEIGHT + ROW_GAP)
 }
 
@@ -44,32 +44,27 @@ fn consent_rows(consent: OthersConsent) -> usize {
 
 /// The room the switch rows take with these labs on: one row and the gap
 /// under it each.
-pub(super) fn room(pause: bool, mute: bool, radar: bool) -> f32 {
-    let rows = [pause, mute, radar].into_iter().filter(|on| *on).count();
+pub(super) fn room(pause: bool, mute: bool) -> f32 {
+    let rows = [pause, mute].into_iter().filter(|on| *on).count();
     rows as f32 * (ROW_HEIGHT + ROW_GAP)
 }
 
 /// The recording capsule's window outside Windows, where it stays at its
 /// largest: [`RECORDING_WINDOW`], grown only when the open pill (with its
-/// notice, foot and switch rows) and a Labs › Meeting radar alert card
-/// stacked beside it would not fit. With the switch labs off it never grows.
+/// notice, foot and switch rows) would not fit. With the switch labs off it
+/// never grows.
 pub(super) fn fixed_window() -> (f32, f32) {
-    fixed_window_for(height(), crate::labs::meeting_radar())
+    fixed_window_for(height())
 }
 
-/// [`fixed_window`] with the switch rows' room and Meeting radar given.
-pub(super) fn fixed_window_for(switches: f32, radar: bool) -> (f32, f32) {
+/// [`fixed_window`] with the switch rows' room given.
+pub(super) fn fixed_window_for(switches: f32) -> (f32, f32) {
     let open = super::panel::open_height_without_notice()
         + switches
         + NOTICE_HEIGHT
         + super::panel::LINK_FOOT
         + 2. * CAPSULE_INSET;
-    let card = if radar {
-        super::radar::WINDOW_EXTRA
-    } else {
-        0.
-    };
-    (RECORDING_WINDOW.0, RECORDING_WINDOW.1.max(open + card))
+    (RECORDING_WINDOW.0, RECORDING_WINDOW.1.max(open))
 }
 
 /// The switch rows the open pill draws over its copies, in order.
@@ -175,7 +170,6 @@ pub(super) fn rows(p: Paint, capsule: &Capsule, open: bool) -> Vec<El> {
             toggle_microphone_mute,
         ));
     }
-    rows.extend(super::radar::mute_row(p, capsule, open));
     rows
 }
 
@@ -259,30 +253,20 @@ mod tests {
         }
     }
 
-    /// The open pill with its notice and foot, and a radar alert card beside
-    /// it, fit the window with every switch lab on (#4161).
+    /// The open pill with its notice and foot fits the window with every
+    /// switch lab on (#4161).
     #[test]
-    fn the_open_pill_and_a_radar_card_fit_with_every_switch_on() {
+    fn the_open_pill_fits_with_every_switch_on() {
         let noticed = noticed();
-        for (pause, mute, radar) in [
-            (true, true, true),
-            (true, false, true),
-            (true, true, false),
-            (false, false, true),
-        ] {
-            let switches = room(pause, mute, radar);
+        for (pause, mute) in [(true, true), (true, false), (false, true)] {
+            let switches = room(pause, mute);
             let open = super::super::panel::open_window_with(
                 Some(&noticed),
                 super::super::panel::LINK_FOOT,
                 switches,
             );
-            let card = if radar {
-                super::super::radar::WINDOW_EXTRA
-            } else {
-                0.
-            };
-            let window = fixed_window_for(switches, radar);
-            assert!(open.1 + card <= window.1, "{pause} {mute} {radar}");
+            let window = fixed_window_for(switches);
+            assert!(open.1 <= window.1, "{pause} {mute}");
             assert_eq!(window.0, RECORDING_WINDOW.0);
         }
     }
@@ -290,13 +274,6 @@ mod tests {
     /// With the switch labs off, the window is the one it always was.
     #[test]
     fn the_window_is_unchanged_with_the_switch_labs_off() {
-        assert_eq!(
-            fixed_window_for(room(false, false, false), false),
-            RECORDING_WINDOW
-        );
-        assert_eq!(
-            fixed_window_for(room(false, false, true), true),
-            RECORDING_WINDOW
-        );
+        assert_eq!(fixed_window_for(room(false, false)), RECORDING_WINDOW);
     }
 }

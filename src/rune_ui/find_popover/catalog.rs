@@ -86,6 +86,11 @@ pub(super) fn entries(ui: &Ui) -> Vec<Entry> {
         c.add(Pane::VoiceFilter, key, None, tr_both("Hex Microphone"))
             .keywords("virtual microphone driver voice filter effect call");
     }
+    // The pane shows its typing speed once there is a dictation to compare.
+    if Pane::Statistics.shown(ui) && !ui.statistics.records.is_empty() {
+        c.add(Pane::Statistics, "typing", None, tr_both("Typing speed"))
+            .keywords("wpm time saved statistics");
+    }
     for pane in labs::main_panes(ui) {
         c.pane(
             pane,
@@ -93,6 +98,7 @@ pub(super) fn entries(ui: &Ui) -> Vec<Entry> {
                 Pane::General => "settings preferences",
                 Pane::Output => "processing cleanup rewrite format",
                 Pane::History => "dictations transcripts past previous",
+                Pane::Statistics => "stats words streak apps speed time saved",
                 Pane::Meetings => "calls recordings transcripts notes",
                 Pane::Modes => "apps prompts",
                 _ => "",

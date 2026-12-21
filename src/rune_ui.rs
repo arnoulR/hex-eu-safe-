@@ -116,6 +116,7 @@ mod sidebar_update;
 mod sidebar_v2;
 mod sound_sets;
 mod speech_model;
+mod statistics;
 pub(crate) mod translate;
 pub(crate) mod vocabulary;
 mod whats_new;
@@ -572,6 +573,7 @@ pub(crate) struct Ui {
     duck_volume_drag: Option<f32>,
     models: models::Models,
     history: history::HistoryPane,
+    statistics: statistics::StatisticsPane,
     /// Labs › Transcribe dropped audio: the drop target, its queue, and the
     /// toast of the file running or the last one's outcome.
     drop: drop_transcribe::DropTranscribe,
@@ -689,10 +691,7 @@ impl Ui {
     fn with(settings: AppSettings, service: Service) -> Self {
         let modes = modes::ModesPane::new(&settings);
         let vocabulary = vocabulary::VocabularyEditor::new(&settings.vocabulary);
-        let mut meetings = meetings::MeetingsPane::default();
-        meetings
-            .radar_terms
-            .sync(&settings.labs.meeting_radar_terms);
+        let meetings = meetings::MeetingsPane::default();
         Self {
             #[cfg(hex_live_knobs)]
             knobs: Default::default(),
@@ -734,6 +733,7 @@ impl Ui {
             duck_volume_drag: None,
             models: models::Models::default(),
             history: history::HistoryPane::default(),
+            statistics: Default::default(),
             drop: drop_transcribe::DropTranscribe::default(),
             #[cfg(hex_capture)]
             captures: captures::CapturesPane::default(),
@@ -855,10 +855,6 @@ impl Ui {
             self.vocabulary.reload(&candidate.vocabulary);
         }
         self.lab_store.rebase_labs(&submitted.labs, &candidate.labs);
-        self.meetings.radar_terms.rebase(
-            &submitted.labs.meeting_radar_terms,
-            &candidate.labs.meeting_radar_terms,
-        );
         self.settings = candidate;
         self.modes.committed(&self.settings);
         self.vocabulary.committed();
@@ -891,9 +887,6 @@ impl Ui {
             candidate.vocabulary = self.vocabulary.project();
         }
         self.lab_store.project(&mut candidate);
-        if let Some(terms) = self.meetings.radar_terms.project() {
-            candidate.labs.meeting_radar_terms = terms;
-        }
         candidate
     }
 
@@ -1102,16 +1095,6 @@ impl Ui {
             // elsewhere resyncs it, dropping a stale draft.
             self.lab_store
                 .follow_saved(&self.settings.labs, &service.labs, drafts.labs);
-            if !self
-                .meetings
-                .radar_terms
-                .dirty(&self.settings.labs.meeting_radar_terms)
-                && service.labs.meeting_radar_terms != self.settings.labs.meeting_radar_terms
-            {
-                self.meetings
-                    .radar_terms
-                    .sync(&service.labs.meeting_radar_terms);
-            }
             self.settings = service.clone();
             self.settings_changed();
         }
@@ -1305,33 +1288,6 @@ fn on_key(ui: &mut Ui, event: &rune::KeyEvent, tx: &mut Tx) -> bool {
     }
 }
 
-/// Linux and Windows: the listing and a chosen transcript folder, from the
-/// meetings the window keeps itself.
-#[cfg(not(target_os = "macos"))]
-fn local_meetings(ui: &mut Ui) -> bool {
-    let mut changed = false;
-    if ui.pane == Pane::Meetings
-        && meetings::available(ui)
-        && let Some(listed) = ui.meetings.local.meetings()
-    {
-        ui.meetings.adopt(listed);
-        changed = true;
-    }
-    match ui.meetings.local.chosen_folder() {
-        Some(Ok(folder)) => {
-            ui.platform.meeting_folder_error = None;
-            ui.update(|settings| settings.meetings.output_folder = Some(folder));
-            changed = true;
-        }
-        Some(Err(error)) => {
-            ui.platform.meeting_folder_error = Some(error);
-            changed = true;
-        }
-        None => {}
-    }
-    changed
-}
-
 fn setup(ui: &mut Ui, waker: Waker) {
     ui.modes.waker = Some(waker.clone());
     ui.modes.icon_cache = Some(rune::ImageCache::new(waker.clone()));
@@ -1454,7 +1410,7 @@ fn poll(ui: &mut Ui, clock: f64, tx: &mut Tx) -> bool {
     }
     #[cfg(not(target_os = "macos"))]
     if matches!(ui.host, platform::PlatformHost::Local(_)) {
-        changed |= local_meetings(ui);
+        changed |= meetings::poll_local(ui);
     }
     changed |= ui
         .activity
@@ -1498,6 +1454,7 @@ fn poll(ui: &mut Ui, clock: f64, tx: &mut Tx) -> bool {
     changed |= sound_sets::poll(ui, clock, tx);
     changed |= agent_card::poll(ui, clock, tx);
     changed |= calls::poll(ui, clock, on_screen);
+    changed |= statistics::poll(ui);
     #[cfg(hex_capture)]
     {
         changed |= scrawl::routing_rules::poll(ui, clock, on_screen);
@@ -1543,6 +1500,7 @@ fn view(ui: &Ui, cx: &mut Cx<Ui>) -> El {
         ),
         Pane::Modes => modes::pane(ui, p, &mut layer),
         Pane::History => history::pane(ui, p, &mut layer),
+        Pane::Statistics => (Vec::new(), statistics::pane(ui, p)),
         Pane::Meetings => meetings::pane(ui, p, &mut layer),
         #[cfg(hex_capture)]
         Pane::Annotate => (
@@ -1592,6 +1550,7 @@ fn view(ui: &Ui, cx: &mut Cx<Ui>) -> El {
                 } else {
                     match ui.pane {
                         Pane::Meetings => meetings::view_switch(ui, p),
+                        Pane::Statistics => statistics::view_switch(ui, p),
                         #[cfg(hex_capture)]
                         Pane::Annotate => scrawl::view_switch(ui, p),
                         #[cfg(all(target_os = "macos", hex_capture))]

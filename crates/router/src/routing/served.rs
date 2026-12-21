@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::time::Duration;
 
 use serde::Deserialize;
@@ -549,11 +550,9 @@ pub fn opencode_writes(needle: &str, from: u64, to: u64) -> Vec<Write> {
     let Some(db) = opencode_db() else {
         return Vec::new();
     };
-    let Some(rows) = super::jev::sqlite_json_within(
-        &db,
-        &writes_query(needle, from, to),
-        Duration::from_secs(3),
-    ) else {
+    let Some(rows) =
+        sqlite_json_within(&db, &writes_query(needle, from, to), Duration::from_secs(3))
+    else {
         return Vec::new();
     };
     serde_json::from_value(serde_json::Value::Array(rows)).unwrap_or_default()
@@ -596,6 +595,62 @@ SELECT calls.sid AS session,
   tool, ran, done
 FROM calls ORDER BY ran;"
     )
+}
+
+/// Rows `sql` reads from the local OpenCode database `db`, read-only, within `timeout`: through
+/// `sqlite3`, else Python's `sqlite3` module.
+pub(crate) fn sqlite_json_within(
+    db: &Path,
+    sql: &str,
+    timeout: Duration,
+) -> Option<Vec<serde_json::Value>> {
+    if timeout.is_zero() || !db.is_file() {
+        return None;
+    }
+    let sqlite_bin = Path::new("/usr/bin/sqlite3")
+        .is_file()
+        .then(|| PathBuf::from("/usr/bin/sqlite3"))
+        .or_else(|| crate::opencode::on_path("sqlite3"));
+    if let Some(bin) = sqlite_bin {
+        let mut cmd = Command::new(bin);
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x0800_0000);
+        }
+        cmd.args(["-readonly", "-json"]).arg(db).arg(sql);
+        if let Ok(output) = crate::opencode::remote::bounded_input(&mut cmd, None, timeout)
+            && output.status.success()
+        {
+            if output.stdout.trim_ascii().is_empty() {
+                return Some(Vec::new());
+            }
+            if let Ok(rows) = serde_json::from_slice(&output.stdout) {
+                return Some(rows);
+            }
+        }
+    }
+    let python =
+        crate::opencode::on_path("python3").or_else(|| crate::opencode::on_path("python"))?;
+    let script = "import json,pathlib,sqlite3,sys
+                  uri=pathlib.Path(sys.argv[1]).resolve().as_uri()+'?mode=ro'
+                  con=sqlite3.connect(uri,uri=True,timeout=1.0)
+                  con.row_factory=sqlite3.Row
+                  rows=[dict(r) for r in con.execute(sys.argv[2])]
+                  con.close()
+                  print(json.dumps(rows))";
+    let mut cmd = Command::new(python);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    cmd.arg("-c").arg(script).arg(db).arg(sql);
+    let output = crate::opencode::remote::bounded_input(&mut cmd, None, timeout).ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    serde_json::from_slice(&output.stdout).ok()
 }
 
 #[cfg(test)]

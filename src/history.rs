@@ -296,6 +296,10 @@ pub fn read_snapshot(path: &std::path::Path) -> io::Result<Vec<HistoryEntry>> {
 
 /// Owner-only bounded history store. Entries are held oldest-first.
 pub struct HistoryStore {
+    /// Bumped by a clear or a retention change, so a cancelled dictation's
+    /// words still being transcribed then are never kept.
+    #[cfg(target_os = "macos")]
+    cancel_generation: u64,
     #[cfg(target_os = "macos")]
     recovery: Option<paste_source::Recovery>,
     path: PathBuf,
@@ -337,6 +341,8 @@ fn file_state(path: &std::path::Path) -> Option<(SystemTime, u64)> {
 impl HistoryStore {
     pub(super) fn empty(path: PathBuf, retention: HistoryRetention) -> Self {
         Self {
+            #[cfg(target_os = "macos")]
+            cancel_generation: 0,
             #[cfg(target_os = "macos")]
             recovery: None,
             recordings: recordings::directory(&path),
@@ -740,6 +746,7 @@ impl HistoryStore {
     pub fn clear(&mut self) -> io::Result<()> {
         #[cfg(target_os = "macos")]
         {
+            self.cancel_generation += 1;
             self.recovery = None;
         }
         if !self.entries.is_empty() || self.prune_pending {
@@ -766,6 +773,10 @@ impl HistoryStore {
             return Ok(());
         }
         self.retention = retention;
+        #[cfg(target_os = "macos")]
+        {
+            self.cancel_generation += 1;
+        }
         #[cfg(target_os = "macos")]
         if retention.is_off() {
             self.recovery = None;

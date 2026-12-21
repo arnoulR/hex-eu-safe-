@@ -25,6 +25,8 @@ use crate::feedback::{self, Tone};
 use crate::parakeet::{DictationWorker, TranscriptionTarget, WorkerEvent};
 use crate::suppression::{DictationHotkey, DiscardCause, HotkeyAction, InputMonitor, TapPolicy};
 
+#[cfg(target_os = "macos")]
+mod cancelled_words;
 mod capture_actions;
 mod context_watch;
 mod events;
@@ -209,14 +211,18 @@ pub fn listen(
     };
     let recording_environment = RecordingEnvironmentController::start();
     let (mut microphone_revision, microphone) = crate::app_settings::microphone_selection();
+    #[cfg(target_os = "macos")]
+    let kept_history = history.clone();
     let dictation_worker = DictationWorker::start(
         input_monitor.activity.clone(),
         transformations.clone(),
         history,
         wake.clone(),
     );
-    // The Paste Last picker; Labs › Keep cancelled words follows its switch
-    // on every pass, so turning it on or off applies without a restart.
+    // Labs › Keep cancelled words follows its switch on every pass, so
+    // turning it on or off applies without a restart.
+    #[cfg(target_os = "macos")]
+    let mut cancelled = cancelled_words::Keeper::new(kept_history, dictation_worker.engine());
     let input = DictationAudio::open(
         device_override,
         microphone_revision,
@@ -276,6 +282,8 @@ pub fn listen(
 
     while !shutdown.load(Ordering::Relaxed) {
         release = warm_release.reconcile(&input, release);
+        #[cfg(target_os = "macos")]
+        cancelled.sync(crate::labs::keep_cancelled_words());
         let caps_lock_on = crate::labs::caps_lock_dictation();
         caps_lock.set_enabled(caps_lock_on);
         // Turning the lab off mid-capture cancels it, as unbinding the
@@ -821,6 +829,25 @@ pub fn listen(
                 let (raw, print) = hotkeys.resolve_action(shortcut, action);
                 // Only a physical edge from the owner of a shortcut recording.
                 // Control requests also use CancelShortcut, but never come here.
+                #[cfg(target_os = "macos")]
+                if action == HotkeyAction::CancelShortcut
+                    && shortcut != Shortcut::Translate
+                    && dictation_worker.started_by_shortcut()
+                    && let Some(writer) = cancelled.writer()
+                {
+                    dictation_worker.cancel_hotkey();
+                    writer.cancel(&input, capture_at)?;
+                    context.cancel();
+                    feedback::retract_start();
+                    feedback::play(Tone::Cancel);
+                    report_capture_end(
+                        CaptureEnd::Cancelled,
+                        &input.device_name(),
+                        &mut events,
+                        indicator,
+                    )?;
+                    continue;
+                }
                 let accepted = handle_hotkey_action(
                     action,
                     raw,

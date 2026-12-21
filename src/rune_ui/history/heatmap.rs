@@ -117,7 +117,7 @@ fn cell(p: Paint, day: i64, count: u64, peak: u64, future: bool) -> El {
 /// A compact strip of the day's 24 hours, the busiest in the accent colour.
 /// `hours` and `busiest` come from the same source as the headline tile:
 /// the rollup while Labs › Dictation stats keeps one, else retained entries.
-pub(super) fn hours(p: Paint, hours: &[u64; 24], busiest: Option<u8>) -> Option<El> {
+pub(in crate::rune_ui) fn hours(p: Paint, hours: &[u64; 24], busiest: Option<u8>) -> Option<El> {
     let peak = hours.iter().copied().max().filter(|peak| *peak > 0)?;
     let busiest = busiest.or_else(|| busiest_hour(hours))?;
     let hour = clock_time(u32::from(busiest), 0);

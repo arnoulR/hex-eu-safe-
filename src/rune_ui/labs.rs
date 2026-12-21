@@ -17,6 +17,7 @@ pub(super) mod recording;
 #[cfg(all(target_os = "macos", hex_capture))]
 pub(super) mod screenshots;
 mod signature;
+pub(super) mod statistics;
 mod stop_phrase;
 mod store;
 mod translate;
@@ -57,6 +58,7 @@ pub(super) fn main_panes(ui: &Ui) -> Vec<Pane> {
     }
     panes.push(Pane::History);
     let optional = [
+        Pane::Statistics,
         Pane::Meetings,
         #[cfg(hex_capture)]
         Pane::Annotate,
@@ -975,6 +977,7 @@ fn rows(ui: &Ui) -> Vec<Row> {
     }
     rows.push(row(Feature::HistoryStats, None));
     rows.push(row(Feature::HistoryStatsStrip, None));
+    rows.push(row(Feature::Statistics, None));
     rows.push(row(Feature::KeepRecordings, None));
     rows.push(row(Feature::CopyDictationAudio, None));
     // A cancelled dictation's words are the Mac cancel path's.

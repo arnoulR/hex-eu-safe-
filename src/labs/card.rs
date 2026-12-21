@@ -46,6 +46,7 @@ impl Feature {
             Self::StandaloneSpecialKeys => "Special keys alone",
             Self::HistoryStats => "Dictation stats",
             Self::HistoryStatsStrip => "Stats on History",
+            Self::Statistics => "Statistics pane",
             Self::RecentDictations => "Copy recent dictations",
             Self::SkipPauses => "Skip long pauses",
             Self::OutputFixes => "Fix results in Output",
@@ -252,6 +253,9 @@ impl Feature {
             }
             Self::HistoryStatsStrip => {
                 "Show your dictation totals in a compact strip at the top of History. Needs Dictation stats."
+            }
+            Self::Statistics => {
+                "Show your words, dictations, speed, time saved, and favourite apps by week, month, or all time in their own pane. Stored on this computer only, without any text."
             }
             Self::RecentDictations => {
                 "Copy one of your last five dictations from the menu bar, under Paste Last Dictation"

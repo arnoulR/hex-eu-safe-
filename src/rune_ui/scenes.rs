@@ -131,6 +131,13 @@ pub(super) const SCENES: &[Scene] = &[
         crate::labs::apply(&ui.settings.labs);
         ui.pane = Pane::History;
     }),
+    // Labs › Statistics pane, with five weeks of dictations and before any.
+    ("statistics", |ui| {
+        labs::statistics::scene(ui, portal_fixture(), false)
+    }),
+    ("statistics-empty", |ui| {
+        labs::statistics::scene(ui, portal_fixture(), true)
+    }),
     // Two entries selected, with the card
     // that copies or deletes them.
     ("history-selection", |ui| {

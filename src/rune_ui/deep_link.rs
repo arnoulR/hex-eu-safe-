@@ -80,6 +80,8 @@ const PANES: &[(&str, Pane)] = &[
     // leaves the window where it was.
     ("modes", Pane::Modes),
     ("history", Pane::History),
+    // Only while Labs › Statistics pane is on.
+    ("statistics", Pane::Statistics),
     ("meetings", Pane::Meetings),
     #[cfg(all(target_os = "macos", hex_capture))]
     ("screenshots", Pane::Screenshots),

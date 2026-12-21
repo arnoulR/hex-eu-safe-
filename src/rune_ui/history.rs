@@ -24,7 +24,7 @@ use crate::transcription::models::TranscriptionModelId;
 
 mod actions;
 mod audio;
-mod heatmap;
+pub(super) mod heatmap;
 mod ocr_prompt;
 mod selection;
 mod stats;

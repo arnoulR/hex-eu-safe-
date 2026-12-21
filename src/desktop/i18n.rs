@@ -81,6 +81,7 @@ mod sound_server;
 mod speaker_diarization;
 mod speaker_names;
 mod start_in_menu_bar;
+mod statistics;
 mod stills;
 mod strings;
 mod style;
@@ -360,6 +361,7 @@ pub(super) fn all_translations() -> impl Iterator<Item = &'static (&'static str,
         meeting_mute::TRANSLATIONS,
         meeting_pause::TRANSLATIONS,
         hexs_meeting_privacy::TRANSLATIONS,
+        statistics::TRANSLATIONS,
         meeting_import_cli::TRANSLATIONS,
         meeting_exclude_dictation::TRANSLATIONS,
         windows_proxy_sign_in::TRANSLATIONS,

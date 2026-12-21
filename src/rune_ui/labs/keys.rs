@@ -51,6 +51,7 @@ pub(super) fn row_key(lab: super::Lab) -> &'static str {
         Feature::ShortcutPicksMode => "lab-shortcut-picks-mode",
         Feature::HistoryActions => "lab-history-actions",
         Feature::HistoryStatsStrip => "lab-history-stats-strip",
+        Feature::Statistics => "lab-statistics",
         Feature::RecentDictations => "lab-recent-dictations",
         Feature::SkipPauses => "lab-skip-pauses",
         Feature::OutputFixes => "lab-output-fixes",

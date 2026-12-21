@@ -116,6 +116,9 @@ impl Feature {
             Self::HistoryStatsStrip => {
                 "Show the six headline numbers the Dictation stats dialog summarizes as one compact strip above History's list; it needs Dictation stats and reads its numbers"
             }
+            Self::Statistics => {
+                "Add a Statistics pane beside History with your words, dictations, speed, time saved, streak, apps, and hours by week, month, or all time, from owner-only records in statistics.ndjson that hold a day, an hour, a word count, seconds, and the app's file name, never text"
+            }
             Self::RecentDictations => {
                 "Copy one of your last five dictations from the menu bar, under Paste Last Dictation"
             }

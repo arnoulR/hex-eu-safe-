@@ -265,6 +265,11 @@ pub struct LabsSettings {
     /// History draws the Dictation stats dialog's headline numbers as one
     /// compact strip above its list; it needs `history_stats` too.
     pub history_stats_strip: bool,
+    /// A Statistics pane beside History: words, dictations, speed, time
+    /// saved, streaks, apps, and hours, from owner-only per-dictation records
+    /// (`statistics.ndjson`: day, hour, word count, seconds, and the app's
+    /// file name; never text).
+    pub statistics: bool,
     /// History's detail card compares a dictation's cleaned text with its
     /// original transcript, and copies a mode's transformed version of it
     /// without touching the stored entry (Labs › History actions).
@@ -788,6 +793,7 @@ impl Default for LabsSettings {
             standalone_special_keys: false,
             history_stats: false,
             history_stats_strip: false,
+            statistics: false,
             history_actions: false,
             recent_dictations: false,
             skip_pauses: false,

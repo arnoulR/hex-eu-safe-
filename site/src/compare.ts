@@ -105,7 +105,7 @@ export const SUPERWHISPER: Comparison = {
     ["Meetings without a bot", MEETINGS_HEX, "Mac only"],
     ["CLI and MCP", "Mac, Windows, and Linux. <code>hex mcp</code> reads your meetings", "Mac only, for dictations and meetings"],
   ],
-  also: `Hex also runs a compatible GGUF speech model you add yourself, rewrites dictated text with your own JavaScript in <a href="${withBase("/docs/transforms")}"><code>hex.config.ts</code></a>, and sends a screenshot or window to OpenCode with Annotate.`,
+  also: `Hex also runs a compatible GGUF speech model you add yourself and rewrites dictated text with your own JavaScript in <a href="${withBase("/docs/transforms")}"><code>hex.config.ts</code></a>.`,
   fits: [
     "You're on an Intel Mac or macOS 14. Hex needs Apple silicon and macOS 15.",
     "You want cloud models, or AI modes that rewrite and translate, with priority support in one paid app.",
@@ -159,7 +159,7 @@ export const GRANOLA: Comparison = {
     ["MCP", "<code>hex mcp</code> reads your meeting files locally. No account or API key", "Remote server with sign-in. Basic reaches 30 days of notes, and transcripts need a paid plan"],
     ["Voice typing", "Included. A local model types into any app", "In beta. Audio goes to Granola's transcription providers"],
   ],
-  also: `Hex also types what you say into any app, reads your meetings from a terminal with the <a href="https://github.com/anomalyco/hex/blob/dev/docs/transcript-cli.md">transcript CLI</a> (<code>hex meetings show latest --md</code>), copies a transcript as Markdown, SRT, or VTT, and sends a screenshot or window to OpenCode with Annotate.`,
+  also: `Hex also types what you say into any app, reads your meetings from a terminal with the <a href="https://github.com/anomalyco/hex/blob/dev/docs/transcript-cli.md">transcript CLI</a> (<code>hex meetings show latest --md</code>), and copies a transcript as Markdown, SRT, or VTT.`,
   fits: [
     "Your team shares meeting notes in one workspace, with shared folders, team spaces, and admin controls.",
     "You want AI notes that build on what you typed during the call, with templates, recipes, and chat across meetings.",

@@ -93,8 +93,8 @@ Hex runs speech recognition locally. The catalog includes Parakeet and Whisper
 GGUF models for dictation on macOS, Windows, and Linux, and Apple Speech on the
 Mac. Models download once and then run offline. A model can be chosen in
 Settings, installed with the model commands, or added as a custom GGUF or from
-Hugging Face. One model owner serves dictation first; meeting chunks, Annotate,
-and `/streams` clients yield to it.
+Hugging Face. One model owner serves dictation first; meeting chunks and
+`/streams` clients yield to it.
 
 ## Meetings, without a bot
 
@@ -183,24 +183,6 @@ Claude Desktop reads
 such as a mirror pulled from a laptop. A binary named `hex-meetings-mcp` always
 serves meetings with the same flags.
 
-## Annotate
-
-Annotate captures a screen, a window, a region, or a connected iPhone, then
-opens the capture in an OpenCode session. Captures are stored as
-`.hexannotation` packages with the dictation-timeline audio, so a spoken
-walkthrough and the screen line up. Annotate is on in every build; organizations
-can turn it off with the managed key `DisableAnnotate`.
-
-Press Option-Shift-S on a Mac, or F9 on Windows and Linux, to start a capture,
-and hold it to draw red marks while you talk. Hex picks the OpenCode session
-from the page's URL, the project behind a localhost dev server, the app in
-front, or the terminal's folder; Auto-send rules send a match after a
-3-second Undo ring. Each package holds `summary.md`, `contact-sheet.webp`,
-`frames/`, and `annotation.json`. With Labs › Agent tools for captures on
-(`hex labs on annotate-agent-tools`), `hex annotate inspect`, `zoom`,
-`frames`, and `skill` let Claude Code, Codex, Pi, or any agent read a capture
-closely. Page: https://anoma.ly/hex/annotate/
-
 ## Transforms
 
 Transforms are JavaScript or TypeScript functions in
@@ -275,8 +257,8 @@ hex mcp
 ## Managed Macs
 
 Configuration-profile keys in the `anomaly.hex` domain can disable Meetings,
-Annotate, OpenCode processing, transforms, Labs, and updates, or hold transforms
-to loopback. They are macOS only; Windows reads only `DisableUpdates`, and
+OpenCode processing, transforms, Labs, and updates, or hold transforms to
+loopback. They are macOS only; Windows reads only `DisableUpdates`, and
 Linux reads none. A locked feature reads as off everywhere and refuses the CLI
 and local API. Removing the profile restores the person's own settings.
 

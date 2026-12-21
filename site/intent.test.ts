@@ -139,7 +139,7 @@ test("the Mac page offers this release's DMG and Homebrew, and the Mac's models 
   expect(page).toContain("<title>Hex for Mac: offline voice dictation and meeting recorder</title>")
   expect(page).toContain(`href="${MAC_INSTALL.dmg}"`)
   expect(page).toContain(MAC_INSTALL.homebrew)
-  for (const phrase of ["Apple silicon", "macOS 15", "Parakeet", "Whisper", "Apple Speech", "GGUF", "Core Audio process tap", "ScreenCaptureKit", "Annotate", "/hex/iphone", "Option-Shift-V", "hex mcp"]) {
+  for (const phrase of ["Apple silicon", "macOS 15", "Parakeet", "Whisper", "Apple Speech", "GGUF", "Core Audio process tap", "ScreenCaptureKit", "/hex/iphone", "Option-Shift-V", "hex mcp"]) {
     expect(page).toContain(phrase)
   }
   const buttons = page.match(/<button [^>]*>/g) ?? []

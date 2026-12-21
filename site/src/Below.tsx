@@ -27,10 +27,10 @@ const FEATURES: { id: string; title: string; line: string; tags: ReactNode[] }[]
     tags: ["Chapters", "Notes", <a href={withBase("/meetings/")}>Meetings ↗</a>],
   },
   {
-    id: "annotate",
-    title: "Annotate & transforms",
-    line: "Send a screenshot, window, or iPhone capture to OpenCode. Rewrite dictated text with your own JavaScript.",
-    tags: ["Screenshots", <a href={withBase("/docs/transforms")}>hex.config.ts ↗</a>],
+    id: "transforms",
+    title: "Your own transforms",
+    line: "Rewrite dictated text with your own JavaScript or TypeScript before Hex pastes it.",
+    tags: ["JavaScript", "TypeScript", <a href={withBase("/docs/transforms")}>hex.config.ts ↗</a>],
   },
   {
     id: "cli",

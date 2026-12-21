@@ -1,6 +1,6 @@
 // Hex for Mac at /hex/mac: this build's DMG and Homebrew command
 // (src/release.ts, passed in by scripts/pages.ts), the speech models, the
-// shortcut, Meetings, Annotate, and the iPhone keyboard. Every claim is checked
+// shortcut, Meetings, and the iPhone keyboard. Every claim is checked
 // against docs/ and the iPhone page (src/iphone.ts).
 import { IOS_PATH, withBase } from "./base"
 import { about, breadcrumbs, download, faqPage, hexApp, questions, STYLE, type Question } from "./intent"
@@ -87,9 +87,6 @@ ${list(MODELS)}
 
 <h2>Meetings on your Mac</h2>
 <p class="text"><a href="${withBase("/meetings/")}">Hex Meetings</a> records your microphone and system audio through a Core Audio process tap, or ScreenCaptureKit with Screen Recording, so no bot joins the call. It notices a call in Zoom, Teams, Slack, FaceTime, or your browser, offers to record it, and transcribes on your Mac. With Apple Intelligence on, it writes a title and short summary on your Mac too. Turn it on in the Meetings tab.</p>
-
-<h2>Annotate</h2>
-<p class="text">Capture a screen, a window, a region, or a cabled iPhone, and talk while you point. Hex transcribes what you said alongside the capture and sends both to an OpenCode session.</p>
 
 <h2>On your iPhone</h2>
 <p class="text"><a href="${withBase("/iphone")}">Hex for iPhone</a> is a keyboard you talk to. It turns speech into text on your iPhone, with no account and no cloud. <a href="${IOS_PATH}">Free on the App Store</a>, for iOS 18 or later.</p>

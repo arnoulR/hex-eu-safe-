@@ -33,7 +33,7 @@ test("the landing page says what it is below the fold, in real headings", () => 
   for (const [id, heading] of [
     ["dictation", "Offline dictation"],
     ["meetings", "Meetings without bots"],
-    ["annotate", "Annotate &amp; transforms"],
+    ["transforms", "Your own transforms"],
     ["cli", "CLI &amp; MCP"],
   ]) {
     expect(details).toContain(`<h2 id="${id}">${heading}</h2>`)

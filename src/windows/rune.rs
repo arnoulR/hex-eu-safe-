@@ -98,8 +98,6 @@ pub(crate) enum ShortcutTarget {
     #[default]
     Dictation,
     PasteLast,
-    /// Annotate (the `capture` experiment).
-    Capture,
     /// Dictate without processing.
     RawDictation,
     /// Labs › Terminal paste shortcut: dictates like dictation and always

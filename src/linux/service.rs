@@ -693,7 +693,6 @@ fn serve_client(
             );
             break;
         };
-        let mut answer = None;
         let result = match message.request {
             Request::Activate {
                 activation,
@@ -723,7 +722,7 @@ fn serve_client(
                 version: VERSION,
                 status,
                 error,
-                control: answer,
+                control: None,
             },
         )
         .is_err()

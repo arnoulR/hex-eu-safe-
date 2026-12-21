@@ -512,8 +512,8 @@ mod tests {
             )),
             [
                 TranscriptionModelId::Qwen3Asr06B,
-                TranscriptionModelId::Qwen3Asr17B,
-                TranscriptionModelId::WhisperLargeV3Turbo,
+                TranscriptionModelId::CohereTranscribe2,
+                TranscriptionModelId::CohereTranscribe2Nano,
             ]
         );
     }

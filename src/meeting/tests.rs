@@ -1,8 +1,6 @@
 use super::delete::{delete_in, delete_meeting};
 use super::finish::discard_if_empty_in;
-use super::retention::{
-    audio_expired_meetings, expired_meetings, trash_audio_tracks, trash_expired,
-};
+use super::retention::{expired_meetings, finished_with_audio, trash_audio_tracks};
 use super::*;
 use hound::WavReader;
 
@@ -183,6 +181,8 @@ fn capture_failures_are_persisted_instead_of_looking_interrupted() {
         notes_export_sha256: None,
         notes_export_removed: false,
         audio_removed_at_ms: None,
+        consent: Vec::new(),
+        consent_gated: false,
         transcript_language: None,
         imported: false,
         speakers: Default::default(),
@@ -246,6 +246,8 @@ fn mid_meeting_capture_loss_proceeds_to_transcription_when_audio_was_recorded() 
         notes_export_sha256: None,
         notes_export_removed: false,
         audio_removed_at_ms: None,
+        consent: Vec::new(),
+        consent_gated: false,
         transcript_language: None,
         imported: false,
         speakers: Default::default(),
@@ -854,7 +856,7 @@ fn the_exported_markdown_is_the_reveal_target_only_while_it_exists() {
 }
 
 #[test]
-fn separate_audio_expiry_covers_only_finished_meetings_older_than_it() {
+fn audio_goes_once_a_meeting_is_finished() {
     use crate::app_settings::MeetingRetention;
     let day = MeetingRetention::Day.max_age_ms().unwrap();
     let now = 100 * day;
@@ -865,7 +867,7 @@ fn separate_audio_expiry_covers_only_finished_meetings_older_than_it() {
             now - 3 * day,
             Some(now - 2 * day),
         ),
-        // Exactly at the cutoff: kept.
+        // Hex's 24-hour cutoff; HexS's audio goes regardless.
         retention_manifest("edge", MeetingStatus::Complete, now - day, Some(now - day)),
         retention_manifest(
             "interrupted",
@@ -903,14 +905,10 @@ fn separate_audio_expiry_covers_only_finished_meetings_older_than_it() {
     meetings[7].audio_removed_at_ms = Some(now - day / 2);
     let pending = vec!["pending".to_string()];
 
-    assert_eq!(
-        audio_expired_meetings(&meetings, MeetingRetention::Day, &pending, now),
-        ["old"]
-    );
-    assert!(audio_expired_meetings(&meetings, MeetingRetention::Week, &pending, now).is_empty());
-    assert!(audio_expired_meetings(&meetings, MeetingRetention::Month, &pending, now).is_empty());
-    // Unchosen, or the lab off, never removes audio.
-    assert!(!audio_expired(&meetings[0], meetings[0].status, None, now));
+    // HexS removes every finished meeting's audio once its transcript is
+    // final, however recently it ended; never one that is not Complete, already
+    // removed, or pending.
+    assert_eq!(finished_with_audio(&meetings, &pending), ["old", "edge"]);
 }
 
 #[test]
@@ -1116,6 +1114,8 @@ fn retention_manifest(
         notes_export_sha256: None,
         notes_export_removed: false,
         audio_removed_at_ms: None,
+        consent: Vec::new(),
+        consent_gated: false,
         transcript_language: None,
         imported: false,
         speakers: Default::default(),
@@ -1146,7 +1146,8 @@ fn imported_meetings_keep_their_flag_and_older_manifests_read_as_recorded() {
 #[test]
 fn retention_expires_meetings_by_when_they_ended_and_skips_active_ones() {
     use crate::app_settings::MeetingRetention;
-    let day = MeetingRetention::Day.max_age_ms().unwrap();
+    // HexS's shortest choice is a week, so each "day" here is a week.
+    let day = MeetingRetention::Week.max_age_ms().unwrap();
     let now = 100 * day;
     let meetings = [
         // Started long ago but ended an hour ago: kept.
@@ -1188,7 +1189,7 @@ fn retention_expires_meetings_by_when_they_ended_and_skips_active_ones() {
     ];
     let pending = vec!["pending".to_string()];
 
-    let chosen = Some(MeetingRetention::Day);
+    let chosen = Some(MeetingRetention::Week);
     let readable = meetings
         .iter()
         .filter(|meeting| {
@@ -1217,13 +1218,12 @@ fn retention_expires_meetings_by_when_they_ended_and_skips_active_ones() {
         expired_meetings(&meetings, chosen, &pending, now),
         ["old", "no-end"]
     );
-    let week = Some(MeetingRetention::Week);
-    assert!(expired_meetings(&meetings, week, &pending, now).is_empty());
-    assert!(expired_meetings(&meetings, Some(MeetingRetention::Forever), &pending, now).is_empty());
+    let month = Some(MeetingRetention::Month);
+    assert!(expired_meetings(&meetings, month, &pending, now).is_empty());
 }
 
 #[test]
-fn until_one_is_chosen_only_meetings_recorded_since_the_default_expire() {
+fn until_one_is_chosen_no_meeting_is_kept_for_good() {
     use crate::app_settings::{MeetingRetention, MeetingSettings};
     assert_eq!(MeetingSettings::default().retention, None);
     assert_eq!(MeetingRetention::Forever.max_age_ms(), None);
@@ -1245,9 +1245,15 @@ fn until_one_is_chosen_only_meetings_recorded_since_the_default_expire() {
         )
     };
     let meetings = [older, newer];
-    assert_eq!(expired_meetings(&meetings, None, &[], now), ["newer"]);
-    assert_eq!(retention_for(&meetings[0], None), MeetingRetention::Forever);
-    assert_eq!(retention_for(&meetings[1], None), MeetingRetention::Week);
+    // HexS keeps its meetings 90 days until one is chosen, and an older one
+    // copied over from Hex a year: none for good.
+    assert!(expired_meetings(&meetings, None, &[], now).is_empty());
+    assert_eq!(retention_for(&meetings[0], None), MeetingRetention::Year);
+    assert_eq!(retention_for(&meetings[1], None), MeetingRetention::Quarter);
+    assert_eq!(
+        retention_for(&meetings[0], Some(MeetingRetention::Forever)),
+        MeetingRetention::Year
+    );
     // Choosing a retention covers older meetings too.
     assert_eq!(
         expired_meetings(&meetings, Some(MeetingRetention::Day), &[], now),
@@ -1256,7 +1262,7 @@ fn until_one_is_chosen_only_meetings_recorded_since_the_default_expire() {
 }
 
 #[test]
-fn expiry_moves_only_the_recording_folder_never_the_exported_copies() {
+fn expiry_deletes_the_recording_folder_and_its_exported_copies() {
     let (base, directory) = finished_meeting("expire", "Design sync");
     let mut manifest = read_manifest(&directory).unwrap();
     let export = manifest.export_path.clone().unwrap();
@@ -1266,16 +1272,11 @@ fn expiry_moves_only_the_recording_folder_never_the_exported_copies() {
     manifest.notes_export_path = Some(notes.clone());
     manifest.notes_export_sha256 = file_sha256(&notes);
     write_manifest(&directory, &manifest).unwrap();
-    let mut trashed = Vec::new();
-    trash_expired(&directory, |path| {
-        trashed.push(path.to_path_buf());
-        Ok(())
-    })
-    .unwrap();
-    // Even Hex's own unedited copies stay: they are the person's files.
-    assert_eq!(trashed, std::slice::from_ref(&directory));
-    assert!(export.exists());
-    assert!(notes.exists());
+    delete_meeting(&directory, super::retention::remove_for_good).unwrap();
+    // HexS's retention leaves nothing behind, not even in the Trash.
+    assert!(!directory.exists());
+    assert!(!export.exists());
+    assert!(!notes.exists());
     fs::remove_dir_all(base).unwrap();
 }
 

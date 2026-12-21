@@ -1094,8 +1094,8 @@ mod tests {
                 sounds_like: vec!["roon".into()],
             }],
             meetings: crate::app_settings::MeetingSettings {
-                retention: Some(crate::app_settings::MeetingRetention::Day),
-                audio_retention: Some(crate::app_settings::MeetingRetention::Day),
+                retention: Some(crate::app_settings::MeetingRetention::Week),
+                audio_retention: Some(crate::app_settings::MeetingRetention::Week),
                 opencode_model: Some("anthropic/claude-haiku".into()),
                 recording_indicator_display: Some(r"\\.\DISPLAY2".into()),
                 ..Default::default()
@@ -2799,34 +2799,15 @@ mod tests {
             assert!(apply_all(&settings, &values(refused), &rules()).is_err());
         }
 
-        // A model's lab turns on in the same payload that chooses it, in
-        // either order, whatever this process's own switches say.
+        // HexS never offers Parakeet Ultra, even with its lab on.
         let ultra = r#"{"transcription.model": "parakeet_ultra"}"#;
-        assert_eq!(
-            apply_all(&settings, &values(ultra), &rules())
-                .unwrap_err()
-                .code,
-            "model-unavailable"
-        );
+        assert!(apply_all(&settings, &values(ultra), &rules()).is_err());
         let change = apply_all(
             &settings,
-            &values(r#"{"transcription.model": "parakeet_ultra", "labs.parakeet_ultra": true}"#),
+            &values(r#"{"transcription.model": "parakeet_v3"}"#),
             &rules(),
         )
         .unwrap();
-        assert!(change.settings.labs.parakeet_ultra);
-        assert_eq!(
-            change.settings.transcription.model.as_str(),
-            "parakeet_ultra"
-        );
-        // Leaving Parakeet Ultra and turning its lab off also go together.
-        let change = apply_all(
-            &change.settings,
-            &values(r#"{"transcription.model": "parakeet_v3", "labs.parakeet_ultra": false}"#),
-            &rules(),
-        )
-        .unwrap();
-        assert!(!change.settings.labs.parakeet_ultra);
         assert_eq!(change.settings.transcription.model.as_str(), "parakeet_v3");
     }
 

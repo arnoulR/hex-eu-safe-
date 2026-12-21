@@ -24,7 +24,7 @@ pub fn app_name() -> &'static str {
     if is_macos_test_build() {
         "Hex Test"
     } else {
-        "Hex"
+        "HexS"
     }
 }
 
@@ -37,7 +37,9 @@ pub fn support_dir() -> Result<PathBuf> {
     let folder = if is_macos_test_build() {
         "hex-test"
     } else {
-        "hex"
+        // HexS keeps its settings, models, and history apart from the
+        // original Hex so both can run side by side.
+        "hexs"
     };
     Ok(data.join(folder))
 }
@@ -303,7 +305,7 @@ pub fn audio_dir() -> Option<PathBuf> {
 
 fn user_config_dir_in(home: &std::path::Path, test_build: bool) -> PathBuf {
     home.join(".config")
-        .join(if test_build { "hex-test" } else { "hex" })
+        .join(if test_build { "hex-test" } else { "hexs" })
 }
 
 #[cfg(test)]
@@ -368,7 +370,7 @@ mod tests {
         let home = std::path::Path::new("/Users/alex");
         assert_eq!(
             user_config_dir_in(home, false),
-            home.join(".config").join("hex")
+            home.join(".config").join("hexs")
         );
         assert_eq!(
             user_config_dir_in(home, true),

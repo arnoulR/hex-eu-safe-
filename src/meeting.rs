@@ -28,6 +28,7 @@ pub(crate) mod audio_source;
 mod capture;
 mod chapters;
 mod chunk_level;
+pub mod consent;
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub(crate) mod detection;
 #[cfg(target_os = "linux")]
@@ -111,9 +112,7 @@ pub use notes::{summarize, summarize_file};
 pub use pause::recording_paused;
 pub use radar::playback_muted;
 pub use recording::recording;
-#[cfg(test)]
-pub use retention::audio_expired;
-pub use retention::{expire, expire_audio, list, retention_for};
+pub use retention::{delete_finished_audio, expire, expire_audio, list, retention_for};
 pub use speakers::{Label, Labels, SpeakerName, Speakers, Tracks, VoiceCluster};
 #[cfg(test)]
 pub use speakers::{NameSource, SpeakerId};
@@ -160,6 +159,9 @@ pub struct MeetingCalendar {
     pub title: String,
     #[serde(default)]
     pub attendees: Vec<String>,
+    /// HexS: its invitation announced the recording beforehand.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub announced: bool,
 }
 
 /// What the recorder reports to its owner while it runs.
@@ -319,6 +321,14 @@ pub struct MeetingManifest {
     /// Settings › Keep audio); the transcript, notes, and Markdown stay.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub audio_removed_at_ms: Option<u64>,
+    /// HexS: who agreed to the other participants being transcribed, and
+    /// any objection, in order (`consent`). Left out while empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub consent: Vec<consent::ConsentEvent>,
+    /// HexS recorded this meeting behind its consent gate, so its export
+    /// names the consent record, empty or not.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub consent_gated: bool,
     /// The language Transcribe meetings again last ran this transcript in;
     /// `None` for the language dictation used when it was recorded.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -556,6 +566,8 @@ pub fn record(
         notes_export_sha256: None,
         notes_export_removed: false,
         audio_removed_at_ms: None,
+        consent: Vec::new(),
+        consent_gated: false,
         transcript_language: None,
         imported: false,
         speakers: Speakers::default(),
@@ -689,6 +701,14 @@ pub fn record(
         manifest.system = stats.system;
         manifest.microphone = stats.microphone;
         manifest.microphone.warning = microphone_warnings.persisted();
+        // HexS: keep who agreed, and after an objection drop what the call's
+        // track held before it, so the final pass hears none of the others.
+        manifest.consent = consent::take_events();
+        manifest.consent_gated = true;
+        let others_objected = consent::objected(&manifest.consent);
+        if others_objected {
+            consent::silence_track(&meeting_dir.join(&manifest.system.file))?;
+        }
         if discard.is_some_and(|discard| discard.load(Ordering::Relaxed)) {
             // Discarded from its capsule: no final pass, and the caller moves
             // the folder to the Trash once this returns and frees its lock.
@@ -721,11 +741,19 @@ pub fn record(
             updates.as_ref(),
         )?;
 
+        // The live pass already transcribed the others before an objection:
+        // start the final pass afresh from the silenced track instead.
+        let rolling = if others_objected {
+            drop(rolling.finish());
+            None
+        } else {
+            Some(rolling)
+        };
         match transcribe(
             &meeting_dir,
             &mut manifest,
             &transcription_selection,
-            Some(rolling),
+            rolling,
         ) {
             Ok(()) => manifest.status = MeetingStatus::Complete,
             Err(error) if crate::desktop::process_exit::quitting() => {

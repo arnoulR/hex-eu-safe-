@@ -31,6 +31,10 @@ pub(super) enum Notice {
     Silent,
     /// For its first seconds, an automatic recording says so.
     Automatic,
+    /// HexS's consent ([`super::recording_switches::consent_notice`]).
+    OthersPending,
+    OthersAnnounced,
+    OthersObjected,
 }
 
 impl Notice {
@@ -41,13 +45,18 @@ impl Notice {
             Notice::CallAudioMuted => tr("Call audio muted"),
             Notice::Silent => tr("Microphone is silent"),
             Notice::Automatic => tr("Started automatically"),
+            consent => super::recording_switches::consent_notice_text(consent),
         }
     }
 
     fn color(self, p: Paint) -> rune::Color {
         match self {
-            Notice::Paused | Notice::Muted | Notice::CallAudioMuted => p.muted(),
-            Notice::Silent => p.warning(),
+            Notice::Paused
+            | Notice::Muted
+            | Notice::CallAudioMuted
+            | Notice::OthersAnnounced
+            | Notice::OthersObjected => p.muted(),
+            Notice::Silent | Notice::OthersPending => p.warning(),
             Notice::Automatic => p.faint(),
         }
     }
@@ -81,6 +90,8 @@ pub(super) fn recording_notice(shown: &Recording) -> Option<Notice> {
     // would otherwise stand in its place while Hex leaves it out.
     if crate::meeting::recording_paused() {
         Some(Notice::Paused)
+    } else if let Some(notice) = super::recording_switches::consent_notice() {
+        Some(notice)
     } else if crate::meeting::microphone_muted() {
         Some(Notice::Muted)
     } else if crate::meeting::playback_muted() {

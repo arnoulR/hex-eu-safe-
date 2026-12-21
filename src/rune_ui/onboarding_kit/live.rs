@@ -1034,8 +1034,8 @@ mod tests {
         );
 
         for model in [
-            TranscriptionModelId::CohereTranscribe,
-            TranscriptionModelId::WhisperLargeV3Turbo,
+            TranscriptionModelId::CohereTranscribe2,
+            TranscriptionModelId::Qwen3Asr06B,
             TranscriptionModelId::ParakeetV3,
         ] {
             let current = selection(model, "en");
@@ -1070,7 +1070,7 @@ mod tests {
             "Japanese gets its own recommendation, not French"
         );
         assert_eq!(japanese.language, "ja");
-        assert_eq!(japanese.model, TranscriptionModelId::WhisperLargeV3Turbo);
+        assert_eq!(japanese.model, TranscriptionModelId::CohereTranscribe2);
 
         assert_eq!(
             alternate_selection(&japanese, "ja"),

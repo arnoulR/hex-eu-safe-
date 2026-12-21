@@ -646,6 +646,8 @@ mod tests {
             notes_export_sha256: None,
             notes_export_removed: false,
             audio_removed_at_ms: None,
+            consent: Vec::new(),
+            consent_gated: false,
             transcript_language: None,
             imported: false,
             speakers: Default::default(),

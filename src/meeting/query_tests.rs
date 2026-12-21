@@ -481,7 +481,11 @@ fn looking_up_one_meeting_loads_only_its_candidates() {
     // Earlier lookups stay cached rather than reloading.
     assert!(Arc::ptr_eq(&weekly, &library.meeting(WEEKLY).unwrap()));
 
-    let ambiguous = library.meeting("179000").unwrap_err().to_string();
+    let ambiguous = library
+        .meeting("179000")
+        .err()
+        .expect("ambiguous prefix")
+        .to_string();
     assert!(ambiguous.contains("matches 3 meetings"), "{ambiguous}");
 }
 
@@ -945,6 +949,8 @@ fn imported_meetings_render_speaker_consistently_across_export_query_chapters_an
         chapters_refined: true,
         retention_applies: false,
         audio_removed_at_ms: None,
+        consent: Vec::new(),
+        consent_gated: false,
         transcript_language: None,
         imported: true,
         speakers: Default::default(),

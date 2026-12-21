@@ -986,15 +986,15 @@ pub(super) fn all_fixture(ui: &mut Ui) {
     ui.picker.view = View::All;
 }
 
-/// The picker with Japanese saved and Whisper in use; `downloading` shows
+/// The picker with Japanese saved and Qwen3-ASR in use; `downloading` shows
 /// a model mid-download.
 pub(super) fn japanese_fixture(ui: &mut Ui, downloading: Option<TranscriptionModelId>) {
     ui.settings.transcription = TranscriptionSelection {
-        model: TranscriptionModelId::WhisperLargeV3Turbo,
+        model: TranscriptionModelId::Qwen3Asr06B,
         language: "ja".into(),
     };
     ui.picker.installed = Some(vec![
-        TranscriptionModelId::WhisperLargeV3Turbo,
+        TranscriptionModelId::Qwen3Asr06B,
         TranscriptionModelId::ParakeetUnifiedEnglish,
     ]);
     fixture(ui, downloading);
@@ -1182,7 +1182,7 @@ mod tests {
         let mut ui = Ui::with(settings, super::super::Service::Fixture(Vec::new()));
         ui.picker.installed = Some(vec![
             TranscriptionModelId::ParakeetUnifiedEnglish,
-            TranscriptionModelId::WhisperLargeV3Turbo,
+            TranscriptionModelId::Qwen3Asr06B,
         ]);
         ui
     }
@@ -1202,13 +1202,13 @@ mod tests {
                 .filter(|id| matches!(
                     id,
                     TranscriptionModelId::ParakeetUnifiedEnglish
-                        | TranscriptionModelId::WhisperLargeV3Turbo
+                        | TranscriptionModelId::Qwen3Asr06B
                 ))
                 .collect::<Vec<_>>()
         );
         assert_eq!(shown.len(), 2);
         // A model being downloaded is named while the switch hides it.
-        let cohere = TranscriptionModelId::CohereTranscribe;
+        let cohere = TranscriptionModelId::CohereTranscribe2;
         assert_eq!(
             hidden_model(&shown, Some(cohere), None),
             Some((cohere, true))
@@ -1223,7 +1223,7 @@ mod tests {
         let models = transcription_models::picker_models("en");
         let installed = [
             TranscriptionModelId::ParakeetUnifiedEnglish,
-            TranscriptionModelId::WhisperLargeV3Turbo,
+            TranscriptionModelId::Qwen3Asr06B,
         ];
         let expected: u64 = installed
             .iter()
@@ -1233,12 +1233,12 @@ mod tests {
         let downloaded = |model: &ModelDefinition| installed.contains(&model.id);
         assert_eq!(downloaded_total(&models, downloaded, |_| true), expected);
         // A file another app keeps isn't counted.
-        let whisper = transcription_models::definition(TranscriptionModelId::WhisperLargeV3Turbo)
+        let whisper = transcription_models::definition(TranscriptionModelId::Qwen3Asr06B)
             .download_bytes()
             .unwrap();
         assert_eq!(
             downloaded_total(&models, downloaded, |model| {
-                model.id != TranscriptionModelId::WhisperLargeV3Turbo
+                model.id != TranscriptionModelId::Qwen3Asr06B
             }),
             expected - whisper
         );

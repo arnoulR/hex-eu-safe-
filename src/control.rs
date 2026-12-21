@@ -1383,14 +1383,14 @@ mod tests {
     fn a_language_list_selects_auto_limited_to_it() {
         use crate::transcription::models::TranscriptionModelId;
         let mut settings = crate::app_settings::AppSettings::default();
-        let whisper = TranscriptionModelId::WhisperLargeV3Turbo.as_str();
+        let whisper = TranscriptionModelId::Qwen3Asr06B.as_str();
         let error = model_request(&settings, whisper, Some("en,es")).unwrap_err();
         assert_eq!(error.code, "disabled");
         assert!(error.message.contains("hex labs on only-my-languages"));
 
         settings.labs.only_my_languages = true;
         let (selection, languages) = model_request(&settings, whisper, Some("en, es")).unwrap();
-        assert_eq!(selection.model, TranscriptionModelId::WhisperLargeV3Turbo);
+        assert_eq!(selection.model, TranscriptionModelId::Qwen3Asr06B);
         assert_eq!(selection.language, "auto");
         assert_eq!(languages, Some(vec!["en".to_owned(), "es".to_owned()]));
         let (selection, languages) = model_request(&settings, whisper, Some("de")).unwrap();
@@ -1401,14 +1401,10 @@ mod tests {
                 .unwrap_err()
                 .code
         };
-        // Nemotron 3.5 blocks other alphabets on Auto, so it takes a list.
-        let nemotron = TranscriptionModelId::Nemotron35Asr.as_str();
-        let (selection, _) = model_request(&settings, nemotron, Some("en,de")).unwrap();
-        assert_eq!(selection.language, "auto");
         // No Auto, a language the model lacks, and Auto in the list are all
         // refused.
         assert_eq!(
-            refused(TranscriptionModelId::ParakeetV2, "en,es"),
+            refused(TranscriptionModelId::ParakeetUnifiedEnglish, "en,es"),
             "invalid-value"
         );
         assert_eq!(
@@ -1416,7 +1412,7 @@ mod tests {
             "invalid-value"
         );
         assert_eq!(
-            refused(TranscriptionModelId::WhisperLargeV3Turbo, "en,auto"),
+            refused(TranscriptionModelId::Qwen3Asr06B, "en,auto"),
             "invalid-value"
         );
     }
@@ -1445,12 +1441,12 @@ mod tests {
         assert_eq!(parakeet["architecture"], "parakeet");
         assert_eq!(parakeet["selected"], true);
 
-        // Whisper hears the language and takes the one selected.
-        let whisper = listed(TranscriptionModelId::WhisperLargeV3Turbo);
-        assert_eq!(whisper["supports_language_detection"], true);
-        assert_eq!(whisper["accepts_language_hint"], true);
-        assert_eq!(whisper["realtime"], 19.0);
-        assert_eq!(whisper["architecture"], "whisper");
+        // Qwen3-ASR hears the language and takes the one selected.
+        let qwen = listed(TranscriptionModelId::Qwen3Asr06B);
+        assert_eq!(qwen["supports_language_detection"], true);
+        assert_eq!(qwen["accepts_language_hint"], true);
+        assert_eq!(qwen["realtime"], 16.0);
+        assert_eq!(qwen["architecture"], "qwen3_asr");
     }
 
     /// The newer fields are optional, so a reply from an older Hex still reads.
@@ -2192,18 +2188,18 @@ mod tests {
                 language: "en".into(),
             },
             transcription_recents: vec![TranscriptionSelection {
-                model: Id::WhisperLargeV3Turbo,
+                model: Id::Qwen3Asr06B,
                 language: "de".into(),
             }],
             ..Default::default()
         };
         let pick = |model, language| model_selection(&settings, model, language);
-        let remembered = pick("whisper_large_v3_turbo", None).unwrap();
+        let remembered = pick("qwen3_asr06_b", None).unwrap();
         assert_eq!(remembered.language, "de");
-        let french = pick("whisper_large_v3_turbo", Some("fr")).unwrap();
+        let french = pick("qwen3_asr06_b", Some("fr")).unwrap();
         assert_eq!(french.language, "fr");
         // Whisper's wildcard takes any language Hex knows, not any string.
-        for (model, language) in [("whisper_large_v3_turbo", "klingon"), ("parakeet_v2", "de")] {
+        for (model, language) in [("qwen3_asr06_b", "klingon"), ("parakeet_unified_en", "de")] {
             assert_eq!(
                 pick(model, Some(language)).unwrap_err().code,
                 "invalid-value",

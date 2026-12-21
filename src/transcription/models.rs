@@ -13,7 +13,7 @@ use fs2::FileExt;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use super::artifacts::{PARAKEET_V3_LANGUAGES, QWEN_LANGUAGES};
+use super::artifacts::{COHERE_LANGUAGES, PARAKEET_V3_LANGUAGES, QWEN_LANGUAGES};
 pub use super::custom_models::CustomModelId;
 pub use super::definitions::{
     AUTO_LANGUAGE, AutoLanguages, GgufArtifact, MODELS, ModelDefinition, ModelRef, ModelRuntime,
@@ -255,75 +255,60 @@ pub fn all_models() -> Vec<ModelRef> {
 pub(crate) fn choices_for_runtime(language: &str) -> Vec<ModelChoice> {
     use Recommendation::{Fastest, MostAccurate, Recommended, Vocabulary};
     use TranscriptionModelId::{
-        CohereTranscribe2, GigaAmV3, IvritWhisperLargeV3Turbo, KbWhisperMedium, NbWhisperMedium,
-        ParakeetUnifiedEnglish, ParakeetV3, Qwen3Asr06B, Qwen3Asr17B, WhisperLargeV3Turbo,
+        CohereTranscribe2, CohereTranscribe2Nano, ParakeetUnifiedEnglish, ParakeetV3, Qwen3Asr06B,
     };
-    let choices: &[(TranscriptionModelId, Recommendation)] = match language {
-        AUTO_LANGUAGE => &[(WhisperLargeV3Turbo, Recommended), (Qwen3Asr06B, Fastest)],
-        "en" => &[
+    // HexS offers only Parakeet v3, Parakeet Unified English, Orukeet, Fluid
+    // Speech Pro, Cohere Transcribe 2 (and Nano), and Qwen3-ASR 0.6B
+    // (`definitions::hexs_offers`), so its badges pick among those.
+    let cohere = COHERE_LANGUAGES.contains(&language);
+    let choices: Vec<(TranscriptionModelId, Recommendation)> = match language {
+        AUTO_LANGUAGE => vec![
+            (ParakeetV3, Recommended),
+            (CohereTranscribe2, MostAccurate),
+            (CohereTranscribe2Nano, Fastest),
+        ],
+        "en" => vec![
             (ParakeetUnifiedEnglish, Recommended),
             (CohereTranscribe2, MostAccurate),
-            (WhisperLargeV3Turbo, Vocabulary),
+            (Qwen3Asr06B, Vocabulary),
         ],
-        "zh" => &[(Qwen3Asr06B, Recommended), (Qwen3Asr17B, MostAccurate)],
-        "yue" | "ko" => &[
-            (Qwen3Asr06B, Recommended),
-            (WhisperLargeV3Turbo, Vocabulary),
-        ],
-        // FLEURS Japanese test: Granite Speech 5.0 tied Whisper turbo
-        // (5.04% CER against 5.02%) at 2.4 times its speed, without
-        // vocabulary, so it stays unbadged (Hex's run).
-        "ja" => &[(WhisperLargeV3Turbo, Recommended)],
-        "el" => &[
+        // Hex measured Parakeet v3 and Qwen3-ASR weak here, and Cohere
+        // Transcribe 2 strong (Greek, Arabic, Japanese).
+        "el" => vec![
             (CohereTranscribe2, Recommended),
-            (WhisperLargeV3Turbo, Vocabulary),
+            (CohereTranscribe2Nano, Fastest),
         ],
-        "fi" | "da" => &[(WhisperLargeV3Turbo, Recommended), (ParakeetV3, Fastest)],
-        "mt" => &[(ParakeetV3, Recommended)],
-        "ar" => &[
-            (WhisperLargeV3Turbo, Recommended),
-            (CohereTranscribe2, MostAccurate),
-        ],
-        "tr" | "ms" | "fil" | "fa" | "mk" => &[(WhisperLargeV3Turbo, Recommended)],
-        // FLEURS Hebrew test: 18.45% WER against stock Whisper's 29.69%.
-        "he" => &[
-            (IvritWhisperLargeV3Turbo, Recommended),
-            (WhisperLargeV3Turbo, Vocabulary),
-        ],
-        // FLEURS Russian test: 5.37% WER against Parakeet v3's 6.52%, and
-        // Whisper turbo's 5.36% at a fifth of its speed (Hex's run).
-        "ru" => &[(GigaAmV3, Recommended), (WhisperLargeV3Turbo, Vocabulary)],
-        // FLEURS Norwegian test: 6.68% WER against Whisper turbo's 8.94%, at
-        // 0.89 times its speed and 60% of its download (Hex's run).
-        "no" => &[
-            (NbWhisperMedium, Recommended),
-            (WhisperLargeV3Turbo, Vocabulary),
-        ],
-        // KBLab's model card figure for the default (standard) checkpoint on
-        // the FLEURS Swedish test at 6.6% WER (Hex hasn't measured any of the
-        // three in Swedish); Parakeet v3 is the faster, less accurate pick.
-        "sv" => &[
-            (KbWhisperMedium, Recommended),
-            (ParakeetV3, Fastest),
-            (WhisperLargeV3Turbo, Vocabulary),
-        ],
-        "vi" => &[
-            (Qwen3Asr06B, Recommended),
-            (CohereTranscribe2, MostAccurate),
-            (WhisperLargeV3Turbo, Vocabulary),
+        "ar" | "ja" => vec![
+            (CohereTranscribe2, Recommended),
+            (CohereTranscribe2Nano, Fastest),
+            (Qwen3Asr06B, Vocabulary),
         ],
         language if PARAKEET_V3_LANGUAGES.contains(&language) => {
-            &[(ParakeetV3, Recommended), (WhisperLargeV3Turbo, Vocabulary)]
+            let mut choices = vec![(ParakeetV3, Recommended)];
+            if cohere {
+                choices.push((CohereTranscribe2, MostAccurate));
+                choices.push((CohereTranscribe2Nano, Fastest));
+            }
+            if QWEN_LANGUAGES.contains(&language) {
+                choices.push((Qwen3Asr06B, Vocabulary));
+            }
+            choices
         }
-        language if QWEN_LANGUAGES.contains(&language) => &[
-            (Qwen3Asr06B, Recommended),
-            (WhisperLargeV3Turbo, Vocabulary),
-        ],
-        _ => &[(WhisperLargeV3Turbo, Recommended)],
+        language if QWEN_LANGUAGES.contains(&language) => {
+            let mut choices = vec![(Qwen3Asr06B, Recommended)];
+            if cohere {
+                choices.push((CohereTranscribe2, MostAccurate));
+                choices.push((CohereTranscribe2Nano, Fastest));
+            }
+            choices
+        }
+        _ if cohere => vec![(CohereTranscribe2, Recommended)],
+        // No offered model hears this language: the multilingual default.
+        _ => vec![(ParakeetV3, Recommended)],
     };
     choices
-        .iter()
-        .map(|&(id, recommendation)| ModelChoice {
+        .into_iter()
+        .map(|(id, recommendation)| ModelChoice {
             model: definition(id),
             recommendation,
         })
@@ -1165,116 +1150,20 @@ mod tests {
     }
 
     #[test]
-    fn hebrew_recommends_the_ivrit_fine_tune_with_its_hint() {
-        use Recommendation::{Recommended, Vocabulary};
-        use TranscriptionModelId::{IvritWhisperLargeV3Turbo, WhisperLargeV3Turbo};
-        let hebrew: Vec<_> = choices_for_runtime("he")
-            .into_iter()
-            .map(|choice| (choice.model.id, choice.recommendation))
-            .collect();
-        assert_eq!(
-            hebrew,
-            [
-                (IvritWhisperLargeV3Turbo, Recommended),
-                (WhisperLargeV3Turbo, Vocabulary)
-            ]
-        );
-        let ivrit = definition(IvritWhisperLargeV3Turbo);
-        assert_eq!(ivrit.language_choices(), ["he"]);
-        assert_eq!(ivrit.runtime_language_hint("he"), Some("he"));
-        assert!(!ivrit.supports_language(AUTO_LANGUAGE));
-        assert_eq!(language_name("he"), "Hebrew");
-    }
-
-    #[test]
     fn an_import_offers_every_language_it_declares_by_name() {
         let import = ModelDefinition {
             languages: Cow::Borrowed(&["en", "nn", "no"]),
             supports_language_detection: true,
             ..(*definition(TranscriptionModelId::WhisperLargeV3Turbo)).clone()
         };
-        assert_eq!(import.language_choices(), [AUTO_LANGUAGE, "en", "no", "nn"]);
+        // HexS lists no Norwegian, so both come after the listed languages.
+        assert_eq!(import.language_choices(), [AUTO_LANGUAGE, "en", "nn", "no"]);
         assert_eq!(language_name("nn"), "Norwegian Nynorsk");
         assert!(
             !definition(TranscriptionModelId::WhisperLargeV3Turbo)
                 .language_choices()
                 .contains(&"nn")
         );
-    }
-
-    #[test]
-    fn norwegian_recommends_nb_whisper_with_its_hint() {
-        use Recommendation::{Recommended, Vocabulary};
-        use TranscriptionModelId::{NbWhisperMedium, WhisperLargeV3Turbo};
-        let norwegian: Vec<_> = choices_for_runtime("no")
-            .into_iter()
-            .map(|choice| (choice.model.id, choice.recommendation))
-            .collect();
-        assert_eq!(
-            norwegian,
-            [
-                (NbWhisperMedium, Recommended),
-                (WhisperLargeV3Turbo, Vocabulary)
-            ]
-        );
-        let nb = definition(NbWhisperMedium);
-        assert_eq!(nb.language_choices(), ["no"]);
-        assert_eq!(nb.runtime_language_hint("no"), Some("no"));
-        assert!(!nb.supports_language(AUTO_LANGUAGE));
-        assert!(
-            definition(WhisperLargeV3Turbo)
-                .language_choices()
-                .contains(&"no")
-        );
-        assert_eq!(language_name("no"), "Norwegian");
-    }
-
-    #[test]
-    fn swedish_recommends_kb_whisper_with_its_hint() {
-        use Recommendation::{Fastest, Recommended, Vocabulary};
-        use TranscriptionModelId::{KbWhisperMedium, ParakeetV3, WhisperLargeV3Turbo};
-        let swedish: Vec<_> = choices_for_runtime("sv")
-            .into_iter()
-            .map(|choice| (choice.model.id, choice.recommendation))
-            .collect();
-        assert_eq!(
-            swedish,
-            [
-                (KbWhisperMedium, Recommended),
-                (ParakeetV3, Fastest),
-                (WhisperLargeV3Turbo, Vocabulary)
-            ]
-        );
-        let kb = definition(KbWhisperMedium);
-        assert_eq!(kb.language_choices(), ["sv"]);
-        assert_eq!(kb.runtime_language_hint("sv"), Some("sv"));
-        assert!(!kb.supports_language(AUTO_LANGUAGE));
-        assert!(kb.languages.iter().all(|code| *code != "no"));
-        assert!(definition(ParakeetV3).supports_language("sv"));
-        assert!(
-            definition(WhisperLargeV3Turbo)
-                .language_choices()
-                .contains(&"sv")
-        );
-        assert_eq!(language_name("sv"), "Swedish");
-    }
-
-    #[test]
-    fn russian_recommends_gigaam_without_a_hint() {
-        use Recommendation::{Recommended, Vocabulary};
-        use TranscriptionModelId::{GigaAmV3, WhisperLargeV3Turbo};
-        let russian: Vec<_> = choices_for_runtime("ru")
-            .into_iter()
-            .map(|choice| (choice.model.id, choice.recommendation))
-            .collect();
-        assert_eq!(
-            russian,
-            [(GigaAmV3, Recommended), (WhisperLargeV3Turbo, Vocabulary)]
-        );
-        let gigaam = definition(GigaAmV3);
-        assert_eq!(gigaam.language_choices(), ["ru"]);
-        assert_eq!(gigaam.runtime_language_hint("ru"), None);
-        assert_eq!(gigaam.vocabulary_use(), VocabularyUse::None);
     }
 
     #[test]
@@ -1290,7 +1179,10 @@ mod tests {
         let mandarin = choices_for_runtime("zh");
         assert_eq!(mandarin[0].model.id, TranscriptionModelId::Qwen3Asr06B);
         assert_eq!(mandarin[0].recommendation, Recommendation::Recommended);
-        assert_eq!(mandarin[1].model.id, TranscriptionModelId::Qwen3Asr17B);
+        assert_eq!(
+            mandarin[1].model.id,
+            TranscriptionModelId::CohereTranscribe2
+        );
         assert_eq!(mandarin[1].recommendation, Recommendation::MostAccurate);
     }
 
@@ -1309,27 +1201,6 @@ mod tests {
                 "{language}"
             );
         }
-    }
-
-    #[test]
-    fn whisper_accepts_its_languages_beyond_the_settings_list() {
-        for language in ["ta", "te"] {
-            let whisper = TranscriptionSelection {
-                model: TranscriptionModelId::WhisperLargeV3Turbo,
-                language: language.into(),
-            };
-            assert!(validate(&whisper).is_ok(), "{language}");
-            let qwen = TranscriptionSelection {
-                model: TranscriptionModelId::Qwen3Asr06B,
-                language: language.into(),
-            };
-            assert!(validate(&qwen).is_err(), "{language}");
-        }
-        let unknown = TranscriptionSelection {
-            model: TranscriptionModelId::WhisperLargeV3Turbo,
-            language: "xx".into(),
-        };
-        assert!(validate(&unknown).is_err());
     }
 
     #[test]
@@ -1594,7 +1465,7 @@ mod tests {
         );
         assert!(
             validate(&TranscriptionSelection {
-                model: TranscriptionModelId::WhisperLargeV3Turbo,
+                model: TranscriptionModelId::Qwen3Asr06B,
                 language: AUTO_LANGUAGE.into(),
             })
             .is_ok()
@@ -1632,8 +1503,53 @@ mod tests {
         assert!(
             choices
                 .iter()
-                .any(|choice| choice.model.id == TranscriptionModelId::Qwen3Asr06B)
+                .any(|choice| choice.model.id == TranscriptionModelId::ParakeetV3)
         );
+    }
+
+    #[test]
+    fn hexs_routes_every_language_to_its_offered_models() {
+        use Recommendation::{Fastest, MostAccurate, Recommended, Vocabulary};
+        use TranscriptionModelId::{
+            CohereTranscribe2, CohereTranscribe2Nano, ParakeetUnifiedEnglish, ParakeetV3,
+            Qwen3Asr06B,
+        };
+        assert_eq!(
+            routing(AUTO_LANGUAGE),
+            [
+                (ParakeetV3, Recommended),
+                (CohereTranscribe2, MostAccurate),
+                (CohereTranscribe2Nano, Fastest)
+            ]
+        );
+        assert_eq!(routing("en")[0], (ParakeetUnifiedEnglish, Recommended));
+        assert_eq!(
+            routing("de"),
+            [
+                (ParakeetV3, Recommended),
+                (CohereTranscribe2, MostAccurate),
+                (CohereTranscribe2Nano, Fastest),
+                (Qwen3Asr06B, Vocabulary)
+            ]
+        );
+        assert_eq!(routing("mt"), [(ParakeetV3, Recommended)]);
+        assert_eq!(routing("el")[0], (CohereTranscribe2, Recommended));
+        assert_eq!(routing("ja")[0], (CohereTranscribe2, Recommended));
+        for language in ["tr", "hi", "th", "fil", "mk"] {
+            assert_eq!(
+                routing(language),
+                [(Qwen3Asr06B, Recommended)],
+                "{language}"
+            );
+        }
+        for (language, _) in LANGUAGES {
+            assert!(
+                routing(language)
+                    .iter()
+                    .all(|(id, _)| crate::transcription::definitions::hexs_offers(*id)),
+                "{language}"
+            );
+        }
     }
 
     fn routing(language: &str) -> Vec<(TranscriptionModelId, Recommendation)> {
@@ -1641,64 +1557,6 @@ mod tests {
             .into_iter()
             .map(|choice| (choice.model.id, choice.recommendation))
             .collect()
-    }
-
-    #[test]
-    fn weak_qwen_and_parakeet_languages_route_to_stronger_shipped_models() {
-        use Recommendation::{Fastest, MostAccurate, Recommended, Vocabulary};
-        use TranscriptionModelId::{
-            CohereTranscribe2, ParakeetV3, Qwen3Asr06B, WhisperLargeV3Turbo,
-        };
-        assert_eq!(
-            routing("el"),
-            [
-                (CohereTranscribe2, Recommended),
-                (WhisperLargeV3Turbo, Vocabulary)
-            ]
-        );
-        for language in ["tr", "ms", "fil", "fa", "mk"] {
-            assert_eq!(routing(language), [(WhisperLargeV3Turbo, Recommended)]);
-        }
-        assert_eq!(
-            routing("ar"),
-            [
-                (WhisperLargeV3Turbo, Recommended),
-                (CohereTranscribe2, MostAccurate)
-            ]
-        );
-        for language in ["fi", "da"] {
-            assert_eq!(
-                routing(language),
-                [(WhisperLargeV3Turbo, Recommended), (ParakeetV3, Fastest)]
-            );
-        }
-        assert_eq!(routing("ja"), [(WhisperLargeV3Turbo, Recommended)]);
-        assert_eq!(
-            routing(AUTO_LANGUAGE),
-            [(WhisperLargeV3Turbo, Recommended), (Qwen3Asr06B, Fastest)]
-        );
-        for language in ["yue", "ko"] {
-            assert_eq!(
-                routing(language),
-                [
-                    (Qwen3Asr06B, Recommended),
-                    (WhisperLargeV3Turbo, Vocabulary)
-                ]
-            );
-        }
-        assert_eq!(
-            routing("vi"),
-            [
-                (Qwen3Asr06B, Recommended),
-                (CohereTranscribe2, MostAccurate),
-                (WhisperLargeV3Turbo, Vocabulary)
-            ]
-        );
-        assert_eq!(routing("mt"), [(ParakeetV3, Recommended)]);
-        for language in ["hi", "th", "id", "zh"] {
-            assert_eq!(routing(language)[0], (Qwen3Asr06B, Recommended));
-        }
-        assert_eq!(routing("de")[0], (ParakeetV3, Recommended));
     }
 
     #[test]
@@ -1719,7 +1577,7 @@ mod tests {
         );
         assert_eq!(
             recommended_selection("tr").model,
-            TranscriptionModelId::WhisperLargeV3Turbo
+            TranscriptionModelId::Qwen3Asr06B
         );
     }
 
@@ -1744,8 +1602,8 @@ mod tests {
                     Some(Recommendation::Recommended)
                 ),
                 (
-                    TranscriptionModelId::WhisperLargeV3Turbo,
-                    Some(Recommendation::Vocabulary)
+                    TranscriptionModelId::CohereTranscribe2Nano,
+                    Some(Recommendation::Fastest)
                 ),
             ]
         );
@@ -1848,89 +1706,11 @@ mod tests {
                 .runtime_language_hint(&selection.language),
             Some("pt")
         );
+        // HexS recommends Parakeet v3 for Auto, where it detects the language.
         assert!(
-            !choices_for_runtime(AUTO_LANGUAGE)
+            choices_for_runtime(AUTO_LANGUAGE)
                 .iter()
                 .any(|choice| choice.model.id == model.id)
-        );
-    }
-
-    #[test]
-    fn bangla_is_transcribed_by_whisper_with_its_language_hint() {
-        let selection = recommended_selection("bn");
-        assert_eq!(selection.model, TranscriptionModelId::WhisperLargeV3Turbo);
-        assert_eq!(selection.language, "bn");
-        let model = validate(&selection).unwrap();
-        assert_eq!(model.runtime_language_hint("bn"), Some("bn"));
-        let choices = choices_for_runtime("bn");
-        assert_eq!(choices.len(), 1);
-        assert_eq!(choices[0].recommendation, Recommendation::Recommended);
-        assert!(
-            validate(&TranscriptionSelection {
-                model: TranscriptionModelId::Qwen3Asr06B,
-                language: "bn".into(),
-            })
-            .is_err()
-        );
-    }
-
-    #[test]
-    fn khmer_is_transcribed_by_whisper_with_its_language_hint() {
-        let selection = recommended_selection("km");
-        assert_eq!(selection.model, TranscriptionModelId::WhisperLargeV3Turbo);
-        assert_eq!(selection.language, "km");
-        let model = validate(&selection).unwrap();
-        assert_eq!(model.runtime_language_hint("km"), Some("km"));
-        assert!(model.language_choices().contains(&"km"));
-        let choices = choices_for_runtime("km");
-        assert_eq!(choices.len(), 1);
-        assert_eq!(choices[0].recommendation, Recommendation::Recommended);
-        assert!(
-            validate(&TranscriptionSelection {
-                model: TranscriptionModelId::Qwen3Asr06B,
-                language: "km".into(),
-            })
-            .is_err()
-        );
-    }
-
-    #[test]
-    fn azerbaijani_is_transcribed_by_whisper_with_its_language_hint() {
-        let selection = recommended_selection("az");
-        assert_eq!(selection.model, TranscriptionModelId::WhisperLargeV3Turbo);
-        assert_eq!(selection.language, "az");
-        let model = validate(&selection).unwrap();
-        assert_eq!(model.runtime_language_hint("az"), Some("az"));
-        assert!(model.language_choices().contains(&"az"));
-        let choices = choices_for_runtime("az");
-        assert_eq!(choices.len(), 1);
-        assert_eq!(choices[0].recommendation, Recommendation::Recommended);
-        assert!(
-            validate(&TranscriptionSelection {
-                model: TranscriptionModelId::Qwen3Asr06B,
-                language: "az".into(),
-            })
-            .is_err()
-        );
-    }
-
-    #[test]
-    fn catalan_is_transcribed_by_whisper_with_its_language_hint() {
-        let selection = recommended_selection("ca");
-        assert_eq!(selection.model, TranscriptionModelId::WhisperLargeV3Turbo);
-        assert_eq!(selection.language, "ca");
-        let model = validate(&selection).unwrap();
-        assert_eq!(model.runtime_language_hint("ca"), Some("ca"));
-        assert!(model.language_choices().contains(&"ca"));
-        let choices = choices_for_runtime("ca");
-        assert_eq!(choices.len(), 1);
-        assert_eq!(choices[0].recommendation, Recommendation::Recommended);
-        assert!(
-            validate(&TranscriptionSelection {
-                model: TranscriptionModelId::Qwen3Asr06B,
-                language: "ca".into(),
-            })
-            .is_err()
         );
     }
 

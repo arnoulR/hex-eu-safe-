@@ -34,6 +34,7 @@ pub(super) fn calendar_context(meeting: &CalendarMeeting) -> MeetingCalendar {
     MeetingCalendar {
         title: meeting.display_title(),
         attendees: meeting.attendees.clone(),
+        announced: meeting.announced,
     }
 }
 

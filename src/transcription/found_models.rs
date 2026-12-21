@@ -324,6 +324,7 @@ fn catalog_match(
 ) -> Option<TranscriptionModelId> {
     MODELS
         .iter()
+        .filter(|model| super::definitions::hexs_offers(model.id))
         .find(|model| {
             let ModelRuntime::Gguf(artifact) = &model.runtime else {
                 return false;

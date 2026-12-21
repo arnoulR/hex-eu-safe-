@@ -82,10 +82,10 @@ pub(super) const SCENES: &[Scene] = &[
     // Labs › Only my languages: Whisper on Auto picks between English and
     // Spanish; the menu offers the rest of its languages.
     ("auto-languages", |ui| {
-        auto_languages(ui, TranscriptionModelId::WhisperLargeV3Turbo)
+        auto_languages(ui, TranscriptionModelId::Qwen3Asr06B)
     }),
     ("auto-languages-menu", |ui| {
-        auto_languages(ui, TranscriptionModelId::WhisperLargeV3Turbo);
+        auto_languages(ui, TranscriptionModelId::Qwen3Asr06B);
         ui.open = Some(Menu::Pick("auto-languages"));
     }),
     // Parakeet v3 takes no language, so the row says it blocks other alphabets.
@@ -369,7 +369,7 @@ pub(super) const SCENES: &[Scene] = &[
     // Japanese saved: Japanese models compared, Granite Speech downloading.
     ("picker-japanese", |ui| {
         *ui = portal_fixture();
-        picker::japanese_fixture(ui, Some(TranscriptionModelId::GraniteSpeech5));
+        picker::japanese_fixture(ui, Some(TranscriptionModelId::CohereTranscribe2));
     }),
     // Every model: the English-only ones fold away and switch the language.
     ("picker-japanese-all", |ui| {
@@ -388,8 +388,8 @@ pub(super) const SCENES: &[Scene] = &[
     // Whisper's languages open below the model.
     ("language-menu", |ui| {
         *ui = portal_fixture();
-        ui.settings.transcription.model = TranscriptionModelId::WhisperLargeV3Turbo;
-        ui.picker.installed = Some(vec![TranscriptionModelId::WhisperLargeV3Turbo]);
+        ui.settings.transcription.model = TranscriptionModelId::Qwen3Asr06B;
+        ui.picker.installed = Some(vec![TranscriptionModelId::Qwen3Asr06B]);
         ui.open = Some(Menu::Pick("transcription-language"));
     }),
     ("shortcut-mode", shortcut_mode::scene_modifier),
@@ -732,8 +732,8 @@ pub(super) const SCENES: &[Scene] = &[
     // Whisper reads only the terms that fit its prompt: the sheet says how many.
     ("vocabulary-budget", |ui| {
         *ui = portal_fixture();
-        ui.settings.transcription.model = TranscriptionModelId::WhisperLargeV3Turbo;
-        ui.picker.installed = Some(vec![TranscriptionModelId::WhisperLargeV3Turbo]);
+        ui.settings.transcription.model = TranscriptionModelId::Qwen3Asr06B;
+        ui.picker.installed = Some(vec![TranscriptionModelId::Qwen3Asr06B]);
         vocabulary::fixture(ui, true);
         let entries: Vec<_> = (1..=52)
             .map(|n| crate::dictation::vocabulary::VocabularyEntry {

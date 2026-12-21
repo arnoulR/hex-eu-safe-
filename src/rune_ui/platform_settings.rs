@@ -626,8 +626,9 @@ pub(super) fn meetings_settings(ui: &Ui, p: Paint, layer: &mut Vec<El>) -> Vec<E
             recording.push(super::meetings::radar_terms::row(ui, p).into());
         }
         after.extend(summaries_rows(ui, p, layer));
+        // HexS: the notice that announces a recording in an invitation.
+        recording.push(invitation_notice_row(p).into());
         after.push(retention_row(ui, p, layer).into());
-        after.push(audio_retention_row(ui, p, layer).into());
         export.push(
             icon_row(
                 p,
@@ -709,7 +710,7 @@ pub(super) fn meetings_settings(ui: &Ui, p: Paint, layer: &mut Vec<El>) -> Vec<E
 /// How long finished meetings are kept before they move to the Trash.
 fn retention_row(ui: &Ui, p: Paint, layer: &mut Vec<El>) -> El {
     let chosen = ui.settings.meetings.retention;
-    let retention = chosen.unwrap_or(MeetingRetention::DEFAULT);
+    let retention = chosen.unwrap_or(MeetingRetention::DEFAULT).offered();
     let control = super::general::pick_select(
         ui,
         p,
@@ -733,16 +734,46 @@ fn retention_row(ui: &Ui, p: Paint, layer: &mut Vec<El>) -> El {
         "meeting-retention",
         &icons::CLOCK,
         tr("Keep meetings"),
-        match chosen {
-            None => Some(tr(
-                "Moves new meetings in Hex to the Trash. Exported Markdown stays.",
-            )),
-            Some(MeetingRetention::Forever) => None,
-            Some(_) => Some(tr(
-                "Moves meetings in Hex to the Trash. Exported Markdown stays.",
-            )),
-        },
+        Some(tr(
+            "Deletes meetings and their exported Markdown for good. Audio is deleted once the transcript is done.",
+        )),
         control,
+    )
+}
+
+/// HexS: the line to paste into a calendar invitation, so everyone knows
+/// beforehand; its [`crate::meeting::consent::INVITATION_MARKER`] lets HexS
+/// see the meeting was announced.
+pub(crate) fn invitation_notice() -> String {
+    let retention = crate::app_settings::meeting_retention()
+        .unwrap_or(MeetingRetention::DEFAULT)
+        .offered();
+    format!(
+        "{} {}",
+        crate::meeting::consent::INVITATION_MARKER,
+        tr_fill(
+            "I'd like to transcribe this meeting locally with HexS. Only the text is kept, for {} at most. If you don't agree, please tell me before or at the start.",
+            tr(retention.label()),
+        )
+    )
+}
+
+fn invitation_notice_row(p: Paint) -> El {
+    icon_row(
+        p,
+        "meeting-invitation-notice",
+        &icons::CALENDAR,
+        tr("Invitation notice"),
+        Some(tr(
+            "Paste it into invitations so everyone knows beforehand. HexS notices the [HexS] marker.",
+        )),
+        row_button(
+            p,
+            "copy-invitation-notice",
+            tr("Copy"),
+            ButtonKind::Secondary,
+            |_ui: &mut Ui, tx| tx.copy(invitation_notice()),
+        ),
     )
 }
 
@@ -796,74 +827,6 @@ fn meeting_audio_row(ui: &Ui, p: Paint, layer: &mut Vec<El>) -> El {
         tr("Computer audio"),
         missing.map(tr),
         picker.build(p.k, layer).mr(-8.0),
-    )
-}
-
-/// How long finished meetings keep their audio, apart from their text.
-/// Unchosen follows Keep meetings.
-fn audio_retention_row(ui: &Ui, p: Paint, layer: &mut Vec<El>) -> El {
-    let chosen = ui.settings.meetings.audio_retention;
-    let mut labels = vec![tr("Same as meetings").to_owned()];
-    labels.extend(
-        MeetingRetention::ALL
-            .iter()
-            .map(|retention| tr(retention.label()).to_owned()),
-    );
-    let selected = chosen
-        .and_then(|chosen| {
-            MeetingRetention::ALL
-                .iter()
-                .position(|choice| *choice == chosen)
-        })
-        .map(|index| index + 1)
-        .unwrap_or_default();
-    let control = super::general::quiet_select(
-        ui,
-        p,
-        Menu::Pick("meeting-audio-retention"),
-        "meeting-audio-retention-control".into(),
-        tr("Keep audio"),
-        labels,
-        selected,
-        |ui, index| {
-            ui.update(|settings| {
-                settings.meetings.audio_retention = index
-                    .checked_sub(1)
-                    .map(|index| MeetingRetention::ALL[index]);
-            });
-        },
-        layer,
-    );
-    let meeting = ui
-        .settings
-        .meetings
-        .retention
-        .unwrap_or(MeetingRetention::DEFAULT);
-    let expires_first = meeting.max_age_ms().is_some_and(|limit| {
-        chosen.is_some_and(|audio| audio.max_age_ms().is_none_or(|age| age >= limit))
-    });
-    let limit = expires_first.then(|| {
-        tr_fill(
-            "Audio moves to the Trash with its meeting after {}",
-            tr(meeting.label()),
-        )
-    });
-    icon_row(
-        p,
-        "meeting-audio-retention",
-        &icons::WAVE,
-        tr("Keep audio"),
-        match chosen {
-            None => Some(tr(
-                "Follows Keep meetings unless you choose a shorter window",
-            )),
-            Some(_) if expires_first => limit.as_deref(),
-            Some(MeetingRetention::Forever) => None,
-            Some(_) => Some(tr(
-                "Moves audio to the Trash and keeps transcripts and notes",
-            )),
-        },
-        control,
     )
 }
 

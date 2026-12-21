@@ -3274,10 +3274,45 @@ mod tests {
         manifest.calendar = Some(crate::meeting::MeetingCalendar {
             title: "Q4 launch sync".into(),
             attendees: vec!["Ana Ruiz".into(), "Ben Ito".into()],
+            announced: false,
         });
         let markdown = super::super::markdown::render_document(&manifest, &[]);
         assert!(markdown.contains("- **App:** Zoom\n- **Attendees:** Ana Ruiz, Ben Ito\n"));
         assert!(!markdown.contains("**Calendar:**"));
+    }
+
+    #[test]
+    fn markdown_keeps_the_consent_record_of_a_gated_recording() {
+        use crate::meeting::consent::{ConsentEvent, OthersConsent};
+        let mut manifest = manifest();
+        let render =
+            |manifest: &MeetingManifest| super::super::markdown::render_document(manifest, &[]);
+        assert!(!render(&manifest).contains("**Consent:**"));
+        manifest.consent_gated = true;
+        assert!(
+            render(&manifest)
+                .contains("- **Consent:** not confirmed; only the microphone was transcribed\n")
+        );
+        manifest.calendar = Some(crate::meeting::MeetingCalendar {
+            title: "Sync".into(),
+            attendees: Vec::new(),
+            announced: true,
+        });
+        manifest.consent = vec![
+            ConsentEvent {
+                at_ms: manifest.created_at_ms + 60_000,
+                consent: OthersConsent::Agreed,
+            },
+            ConsentEvent {
+                at_ms: manifest.created_at_ms + 120_000,
+                consent: OthersConsent::Objected,
+            },
+        ];
+        let markdown = render(&manifest);
+        assert!(markdown.contains("- **Notice:** announced in the calendar invitation\n"));
+        assert!(markdown.contains("- **Consent:** everyone agreed at "));
+        assert!(markdown.contains("the other participants were removed from this transcript"));
+        assert!(!markdown.contains("not confirmed"));
     }
 
     #[test]

@@ -1560,7 +1560,7 @@ mod tests {
         assert_eq!(models[0]["supportsLanguageDetection"], false);
         let whisper = models
             .iter()
-            .find(|model| model["id"] == "whisper_large_v3_turbo")
+            .find(|model| model["id"] == "qwen3_asr06_b")
             .unwrap();
         assert_eq!(whisper["supportsLanguageDetection"], true);
         assert!(
@@ -1980,11 +1980,11 @@ mod tests {
     #[test]
     fn model_selection_accepts_auto_only_for_detection_models() {
         assert!(
-            transcription_selection("/transcriptions?model=whisper_large_v3_turbo&language=auto")
-                .is_ok()
+            transcription_selection("/transcriptions?model=qwen3_asr06_b&language=auto").is_ok()
         );
         assert!(
-            transcription_selection("/transcriptions?model=parakeet_v2&language=auto").is_err()
+            transcription_selection("/transcriptions?model=parakeet_unified_en&language=auto")
+                .is_err()
         );
     }
 
@@ -2239,7 +2239,7 @@ mod tests {
         let action = handle_request(
             HttpRequest {
                 method: "POST".into(),
-                path: "/models/parakeet_v2/prepare".into(),
+                path: "/models/orukeet/prepare".into(),
                 host: None,
                 authorization: Some("Bearer test-token".into()),
                 dictation_token: None,

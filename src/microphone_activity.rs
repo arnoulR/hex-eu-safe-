@@ -271,6 +271,7 @@ pub(crate) struct OutputProcess {
 pub(crate) fn is_hex_bundle(bundle_id: &str) -> bool {
     let bundle_id = bundle_id.to_ascii_lowercase();
     bundle_id == "anomaly.hex"
+        || bundle_id == "anomaly.hex.s"
         || bundle_id == "anomaly.hex.test"
         || crate::desktop::onboarding::LEGACY_MAC_BUNDLE_IDS
             .iter()
@@ -1430,6 +1431,7 @@ mod tests {
     fn hex_is_never_an_app_a_meeting_records() {
         for bundle_id in [
             "anomaly.hex",
+            "anomaly.hex.s",
             "anomaly.hex.test",
             "COM.KITLANGTON.HEX2",
             "com.kitlangton.Hex",

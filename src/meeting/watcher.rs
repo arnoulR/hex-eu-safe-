@@ -81,6 +81,9 @@ pub(crate) enum ControllerCommand {
     /// Pause the recording under way, leaving both tracks out until Resume,
     /// or resume it (Labs › Pause meeting recordings, macOS).
     SetRecordingPaused(bool),
+    /// HexS: the person recording confirmed that everyone agreed, or that
+    /// someone objected ([`meeting::consent`]).
+    SetOthersConsent(meeting::consent::OthersConsent),
     Summarize(String),
     /// Record a calendar meeting from its reminder, first opening its call
     /// link when `join`.
@@ -717,6 +720,15 @@ fn handle_command(
                 tracing::info!(paused, "meeting recording pause set");
             }
         }
+        ControllerCommand::SetOthersConsent(consent) => {
+            if meeting::consent::answer(
+                recording.is_some(),
+                consent,
+                crate::desktop::events::now_ms(),
+            ) {
+                tracing::info!(?consent, "meeting consent answered");
+            }
+        }
         ControllerCommand::Summarize(id) => start_notes(id, events),
         ControllerCommand::OfferTimedOut(id) => detector.offer_timed_out(id),
         ControllerCommand::Dismiss => {
@@ -1015,6 +1027,14 @@ fn start_recording(
     reminders.scheduler.clear();
     crate::meeting::capture::set_microphone_muted(false);
     crate::meeting::pause::set_recording_paused(false);
+    crate::meeting::consent::reset();
+    crate::meeting::consent::set_announced(
+        start
+            .meeting
+            .calendar
+            .as_ref()
+            .is_some_and(|calendar| calendar.announced),
+    );
     crate::meeting::capture::reset_track_activity();
     crate::meeting::radar::set_playback_muted(false);
     if automatic {
@@ -1118,6 +1138,7 @@ fn poll_recording(
         // Labs › Mute the microphone while recording ends with its recording.
         crate::meeting::capture::set_microphone_muted(false);
         crate::meeting::pause::set_recording_paused(false);
+        crate::meeting::consent::reset();
         crate::meeting::radar::set_playback_muted(false);
         match active
             .worker
@@ -1127,7 +1148,13 @@ fn poll_recording(
             Ok(manifest) if active.discard.load(Ordering::Relaxed) => {
                 publication::discarded(manifest, events);
             }
-            Ok(manifest) => publication::finished(manifest, events),
+            Ok(manifest) => {
+                // HexS keeps the text alone: the WAVs go once it is written.
+                if manifest.status == meeting::MeetingStatus::Complete {
+                    meeting::delete_finished_audio(&manifest.id);
+                }
+                publication::finished(manifest, events)
+            }
             Err(error) => {
                 let _ = events.send(ControllerEvent::Failed {
                     title: active.title,
@@ -2450,6 +2477,7 @@ mod tests {
             end_ms: (start_minute + minutes) * MINUTE,
             attendees: vec!["Ana Ruiz".into()],
             link: None,
+            announced: false,
         }
     }
 
@@ -2507,6 +2535,7 @@ mod tests {
             end_ms: now + 25 * MINUTE,
             attendees: vec!["Ana Ruiz".into()],
             link: None,
+            announced: false,
         }
     }
 
@@ -2540,6 +2569,7 @@ mod tests {
             Some(crate::meeting::MeetingCalendar {
                 title: "design sync".into(),
                 attendees: vec!["Ana Ruiz".into()],
+                announced: false,
             })
         );
     }

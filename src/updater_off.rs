@@ -75,6 +75,7 @@ pub fn build_channel() -> UpdateChannel {
 }
 
 /// No administrator policy applies to an updater that does not exist.
+#[cfg(target_os = "macos")]
 pub fn managed_by_policy() -> bool {
     false
 }

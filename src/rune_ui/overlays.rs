@@ -11,8 +11,6 @@ pub(crate) enum Modal {
     HistoryStats,
     /// General's Agent setup, from the Control with an agent card.
     AgentSetup,
-    #[cfg(hex_capture)]
-    RoutingRules,
 }
 
 /// The one anchored menu or popover that is open.
@@ -39,9 +37,6 @@ pub(crate) enum Menu {
     Calendars,
     /// The transformations a mode can add (the Modes pane).
     Transformations,
-    /// How long annotations are kept (the Annotate pane).
-    #[cfg(hex_capture)]
-    CaptureRetention,
     /// A settings row's quiet select, by the row's key.
     Pick(&'static str),
     /// A detected call provider's policy, by its row.

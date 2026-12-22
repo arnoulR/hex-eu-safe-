@@ -64,11 +64,7 @@ pub use devices::{InputDevices, input_devices};
 pub(crate) use interruption::capture_idle;
 #[cfg(target_os = "macos")]
 pub(crate) use open::bluetooth_idle_device;
-#[cfg(target_os = "macos")]
-pub use open::open_dictation_input;
 pub use open::open_meeting_input;
-#[cfg(target_os = "macos")]
-pub use open::open_named_input;
 pub(crate) use open::{LID_CLOSED_ERROR, NO_MICROPHONE_ERROR};
 pub use recovering::{RecoveringAudioInput, RecoveringAudioInputEvent};
 #[cfg(target_os = "macos")]

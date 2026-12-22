@@ -1,4 +1,5 @@
-//! A cancel has exactly one possible destination: retained local words. No
+//! Labs › Keep cancelled words: a deliberately cancelled dictation's words
+//! still reach History, labeled Cancelled. That is their only destination: no
 //! paste worker, context, script, recorder or route is available here.
 use crate::history::History;
 use crate::transcription::{engine::TranscriptionEngine, speech_detector};
@@ -7,17 +8,52 @@ use std::sync::{
     mpsc::{self, SyncSender},
 };
 
-pub(crate) struct Writer {
+/// The lab as the listener holds it. `sync` runs on every listener pass, so
+/// the lab applies without a restart, and turning it off drops the writer, so
+/// a cancel discards its words again.
+pub(super) struct Keeper {
+    history: Option<History>,
+    engine: Option<Arc<TranscriptionEngine>>,
+    writer: Option<Writer>,
+    on: bool,
+}
+impl Keeper {
+    pub(super) fn new(history: Option<History>, engine: Option<Arc<TranscriptionEngine>>) -> Self {
+        Self {
+            history,
+            engine,
+            writer: None,
+            on: false,
+        }
+    }
+    pub(super) fn sync(&mut self, on: bool) {
+        self.on = on;
+        if !on {
+            self.writer = None;
+        }
+    }
+    /// Started on the first deliberate cancel after the lab turns on, and
+    /// never while it is off.
+    pub(super) fn writer(&mut self) -> Option<&Writer> {
+        if !self.on {
+            return None;
+        }
+        if self.writer.is_none() {
+            self.writer = Writer::start(self.history.clone()?, self.engine.clone()?);
+        }
+        self.writer.as_ref()
+    }
+}
+
+pub(super) struct Writer {
     history: History,
     queue: SyncSender<(u64, Vec<f32>)>,
-    #[cfg(test)]
-    thread: std::thread::JoinHandle<()>,
 }
 impl Writer {
-    pub(crate) fn start(history: History, engine: Arc<TranscriptionEngine>) -> Option<Self> {
+    fn start(history: History, engine: Arc<TranscriptionEngine>) -> Option<Self> {
         let (queue, rx) = mpsc::sync_channel::<(u64, Vec<f32>)>(2);
         let owner = history.clone();
-        let _thread = std::thread::Builder::new()
+        std::thread::Builder::new()
             .name("cancelled-words".into())
             .spawn(move || {
                 while let Ok((generation, samples)) = rx.recv() {
@@ -32,15 +68,10 @@ impl Writer {
                 }
             })
             .ok()?;
-        Some(Self {
-            history,
-            queue,
-            #[cfg(test)]
-            thread: _thread,
-        })
+        Some(Self { history, queue })
     }
     /// Called only for the physical cancel decision of a shortcut recording.
-    pub(crate) fn cancel(
+    pub(super) fn cancel(
         &self,
         input: &crate::dictation::audio::DictationAudio,
         at: crate::audio::CaptureInstant,
@@ -52,11 +83,6 @@ impl Writer {
             let _ = self.queue.try_send((generation, samples));
         }
         Ok(())
-    }
-    #[cfg(test)]
-    pub(crate) fn drain(self) {
-        drop(self.queue);
-        self.thread.join().unwrap();
     }
 }
 
@@ -89,4 +115,35 @@ fn recover(
         .map_err(|e| color_eyre::eyre::eyre!(e))?;
     owner.keep_cancelled_words(generation, transcript.text, duration)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::history::{HistoryRetention, HistoryStore, now_ms};
+    use crate::transcription::WarmTranscriber;
+
+    #[test]
+    fn a_writer_runs_only_while_the_lab_is_on() {
+        let root = std::env::temp_dir().join(format!("hex-keeper-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let history = History::new(HistoryStore::open(
+            root.join("history.json"),
+            HistoryRetention::Day,
+            now_ms(),
+        ));
+        let engine = TranscriptionEngine::start(WarmTranscriber::default()).unwrap();
+        let mut keeper = Keeper::new(Some(history), Some(Arc::new(engine)));
+        keeper.sync(false);
+        assert!(
+            keeper.writer().is_none(),
+            "off, a cancel discards its words"
+        );
+        keeper.sync(true);
+        assert!(keeper.writer().is_some(), "on, a cancel keeps them");
+        keeper.sync(false);
+        assert!(keeper.writer().is_none(), "off again without a restart");
+        drop(keeper);
+        std::fs::remove_dir_all(root).unwrap();
+    }
 }

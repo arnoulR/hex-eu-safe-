@@ -97,7 +97,7 @@ pub(in crate::rune_ui) fn page(ui: &Ui, p: Paint, cx: &rune::Cx<Ui>, layer: &mut
         .iter()
         .filter(|row| store.tab == Tab::Discover || row.on)
         .filter(|row| store.group.is_none_or(|group| row.group == group))
-        .filter(|row| matches(row, query, fold, ui.platform.caps.recording_options))
+        .filter(|row| matches(row, query, fold))
         .filter(|row| !featured_labs.contains(&row.lab))
         .collect();
     if matching.is_empty() {
@@ -167,21 +167,11 @@ fn search_fold() -> rune_kit::search::Fold {
 }
 
 /// Whether `row` matches a search query under Unicode and accent folding.
-fn matches(row: &Row, query: &str, fold: rune_kit::search::Fold, options: bool) -> bool {
+fn matches(row: &Row, query: &str, fold: rune_kit::search::Fold) -> bool {
     let note = row.note.as_deref().unwrap_or("");
     query.is_empty()
-        || super::super::find_popover::matches_lab(super::SearchEntry::for_card(row, options), query)
+        || super::super::find_popover::matches_lab(super::SearchEntry::for_card(row), query)
         || fold.contains(note, query)
-        // Dev folds the screenshot companions into the Screenshots card, so
-        // searching their own names finds that card too.
-        || (row.lab == super::Lab::Feature(crate::labs::Feature::Screenshots)
-            && crate::dev_build::is_dev_build()
-            && [
-                crate::labs::Feature::ScreenshotAutoClose,
-                crate::labs::Feature::UnifiedCapture,
-            ]
-            .iter()
-            .any(|feature| fold.contains(tr(feature.title()), query)))
 }
 
 /// A heading over its cards, as far apart as a settings section's label
@@ -536,7 +526,7 @@ mod tests {
                     rt.set_native_titlebar_band(28.0);
                     settle(&mut rt);
                     if from_link {
-                        let target = deep_link::parse("hex://labs?search=live%20text", "hex")
+                        let target = deep_link::parse("hex://labs?search=spoken%20symbols", "hex")
                             .unwrap()
                             .unwrap();
                         rt.update(|ui, tx| deep_link::open(ui, target, tx));
@@ -547,13 +537,13 @@ mod tests {
                     rt.pointer_up(x, y);
                     if !from_link {
                         rt.key(KeyEvent {
-                            key: Key::Text("live text".into()),
+                            key: Key::Text("spoken symbols".into()),
                             mods: Mods::default(),
                         });
                     }
                     settle(&mut rt);
-                    assert_eq!(rt.state.lab_store.search.text, "live text");
-                    assert!(rt.find("lab-card-live-text").is_some());
+                    assert_eq!(rt.state.lab_store.search.text, "spoken symbols");
+                    assert!(rt.find("lab-card-spoken-symbols").is_some());
                     assert!(rt.find("lab-card-mouse-shortcuts").is_none());
                     let button = rt
                         .elements()
@@ -585,7 +575,7 @@ mod tests {
                     });
                     settle(&mut rt);
                     assert_eq!(rt.state.lab_store.search.text, "mouse");
-                    assert!(rt.find("lab-card-live-text").is_none());
+                    assert!(rt.find("lab-card-spoken-symbols").is_none());
                     assert!(rt.find("lab-card-mouse-shortcuts").is_some());
                 }
             }
@@ -612,7 +602,7 @@ mod search_tests {
 
     fn row(title: &'static str, about: &'static str, note: Option<&str>) -> Row {
         Row {
-            lab: super::super::Lab::Feature(crate::labs::Feature::LiveText),
+            lab: super::super::Lab::Feature(crate::labs::Feature::FasterLiveText),
             icon: &rune_theme_opencode::icons::CHECK,
             title,
             about: std::borrow::Cow::Borrowed(about),
@@ -627,19 +617,19 @@ mod search_tests {
     fn matches_accents_sharp_s_and_turkish_i() {
         let card = row("Słownik", "Dictée au café", Some("Schriftgröße"));
         let fold = search_fold();
-        assert!(matches(&card, "slownik", fold, false));
-        assert!(matches(&card, "cafe", fold, false));
-        assert!(matches(&card, "ss", fold, false));
-        assert!(!matches(&card, "słowniki", fold, false));
+        assert!(matches(&card, "slownik", fold));
+        assert!(matches(&card, "cafe", fold));
+        assert!(matches(&card, "ss", fold));
+        assert!(!matches(&card, "słowniki", fold));
 
         let _restore = RestoreLanguage;
         crate::desktop::i18n::apply(Some("tr"));
         let tr_fold = search_fold();
         let tr_dotless = row("Işık", "Parlaklık", None);
         let tr_dotted = row("İstanbul", "Saat dilimi", None);
-        assert!(matches(&tr_dotless, "I", tr_fold, false));
-        assert!(!matches(&tr_dotted, "I", tr_fold, false));
-        assert!(matches(&tr_dotted, "İ", tr_fold, false));
-        assert!(matches(&tr_dotted, "i", tr_fold, false));
+        assert!(matches(&tr_dotless, "I", tr_fold));
+        assert!(!matches(&tr_dotted, "I", tr_fold));
+        assert!(matches(&tr_dotted, "İ", tr_fold));
+        assert!(matches(&tr_dotted, "i", tr_fold));
     }
 }

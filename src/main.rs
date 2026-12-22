@@ -18,9 +18,8 @@ mod accessibility {
     pub(crate) mod tree;
     pub(crate) mod uia;
 }
-/// The Annotate pane's Agents section: the hex-annotate skill in coding
-/// agents' folders and hex on PATH (`capture.agents`).
-#[cfg(hex_capture)]
+/// Hex's skill in coding agents' folders and hex on PATH (General's agent
+/// card).
 mod agent_install;
 mod app_paths;
 #[cfg_attr(any(target_os = "linux", target_os = "windows"), allow(dead_code))]
@@ -38,10 +37,6 @@ mod calendar;
 mod calendar_menu;
 #[cfg_attr(any(target_os = "linux", target_os = "windows"), allow(dead_code))]
 mod caps_lock_dictation;
-#[cfg(hex_capture)]
-mod capture_host;
-#[cfg(hex_capture)]
-mod capture_zip;
 #[cfg(target_os = "macos")]
 mod codesign;
 mod continuation;
@@ -85,10 +80,8 @@ mod policy;
 mod recognition;
 mod rune_hud;
 mod rune_ui;
-#[cfg(any(all(test, target_os = "linux"), all(target_os = "macos", hex_capture)))]
+#[cfg(all(test, target_os = "linux"))]
 mod screenshot_ocr;
-#[cfg(all(target_os = "macos", hex_capture))]
-mod screenshots;
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 mod shortcut_pause;
 mod statistics;
@@ -280,14 +273,6 @@ fn main() -> Result<()> {
                     DevCommand::Status => DeveloperCommand::Status,
                     DevCommand::Hud { state } => DeveloperCommand::Hud { state },
                     DevCommand::Show { pane } => DeveloperCommand::ShowPane { pane },
-                    #[cfg(all(debug_assertions, hex_capture))]
-                    DevCommand::CaptureReplay { wavs } => {
-                        labs::log_launch();
-                        app_settings::AppSettings::load()?;
-                        let bundle = capture_host::replay(&wavs)?;
-                        println!("{}", bundle.display());
-                        return Ok(());
-                    }
                     DevCommand::CleanupEval(_)
                     | DevCommand::VoiceFilter { .. }
                     | DevCommand::CallWindow(_) => {
@@ -570,30 +555,6 @@ mod tests {
 
         Cli::command().debug_assert();
         let parse = |arguments: &[&str]| Cli::try_parse_from(arguments).map(|cli| cli.command);
-        #[cfg(hex_capture)]
-        {
-            assert!(matches!(
-                parse(&["hex", "capture", "stop", "--json"]),
-                Ok(Some(Command::Control(ControlCli::Annotate { command: crate::control::cli::CaptureCommand::Stop { output } }))) if output.json
-            ));
-            assert!(matches!(
-                parse(&["hex", "capture", "send", "latest", "--to", "ses_1"]),
-                Ok(Some(Command::Control(ControlCli::Annotate {
-                    command: crate::control::cli::CaptureCommand::Send { capture, to: Some(to), .. }
-                }))) if capture == "latest" && to == "ses_1"
-            ));
-            assert!(matches!(
-                parse(&["hex", "capture", "send", "latest", "--always"]),
-                Ok(Some(Command::Control(ControlCli::Annotate {
-                    command: crate::control::cli::CaptureCommand::Send {
-                        to: None,
-                        always: true,
-                        ..
-                    }
-                })))
-            ));
-            assert!(parse(&["hex", "capture", "route", "latest", "--explain"]).is_ok());
-        }
         assert!(matches!(
             parse(&["hex", "status", "--json"]),
             Ok(Some(Command::Control(ControlCli::Status { output }))) if output.json
@@ -735,7 +696,6 @@ mod tests {
             &["listen"],
             &["meetings", "list"],
             &["settings", "list"],
-            &["capture", "status"],
             &["dev", "dashboard"],
         ] {
             let arguments = [&["hex"][..], command].concat();

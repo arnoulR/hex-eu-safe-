@@ -28,8 +28,6 @@ mod description;
 mod feature;
 mod gates;
 mod group;
-#[cfg(test)]
-mod web;
 
 pub use self::cli::{LabsCommand, run, run_retired_experiments};
 pub use self::feature::Feature;
@@ -427,7 +425,7 @@ fn encode_where(settings: &LabsSettings, reaches: impl Fn(Feature) -> bool) -> S
 /// The names of the features on, for `hex status`.
 pub fn active_names(settings: &AppSettings) -> Vec<String> {
     Feature::available()
-        .filter(|feature| feature.card_owner() == *feature && feature.on(settings))
+        .filter(|feature| feature.on(settings))
         .map(|feature| feature.name().into())
         .collect()
 }
@@ -435,7 +433,7 @@ pub fn active_names(settings: &AppSettings) -> Vec<String> {
 /// Logs the switches to process.log; call once logging is up in a long-lived Hex.
 pub fn log_launch() {
     tracing::info!(
-        live_text = live_text(),
+        live_text = crate::app_settings::indicator_live_text(),
         live_typing = live_typing(),
         live_chapters = crate::app_settings::meeting_live_chapters(),
         speaker_names = crate::app_settings::meeting_speaker_names(),
@@ -444,7 +442,6 @@ pub fn log_launch() {
         screen_vocabulary = crate::app_settings::screen_vocabulary(),
         learn_from_corrections = crate::app_settings::learn_from_corrections(),
         cursor_context = cursor_context(),
-        screen_recording = screen_recording(),
         copy_dictation_audio = copy_dictation_audio(),
         hold_through_keys = hold_through_keys(),
         "labs"
@@ -455,6 +452,28 @@ pub fn log_launch() {
 mod tests {
     use super::cli::resolve;
     use super::*;
+
+    #[test]
+    fn encode_blocks_features_from_other_oses() {
+        let labs = LabsSettings {
+            notch_indicator: true,
+            opencode_in_wsl: true,
+            typed_text: true,
+            spoken_symbols: true,
+            ..LabsSettings::default()
+        };
+        let bank = encode(&labs);
+        assert!(bank.is_on(Feature::SpokenSymbols));
+        assert_eq!(
+            bank.is_on(Feature::NotchIndicator),
+            cfg!(target_os = "macos")
+        );
+        assert_eq!(
+            bank.is_on(Feature::OpenCodeInWsl),
+            cfg!(target_os = "windows")
+        );
+        assert_eq!(bank.is_on(Feature::TypedText), cfg!(target_os = "linux"));
+    }
 
     #[test]
     fn graduated_features_answer_by_name() {
@@ -627,25 +646,27 @@ mod tests {
 
     /// Stands in for a Dev feature in a stable build.
     fn stable(feature: Feature) -> bool {
-        feature != Feature::LiveText
+        feature != Feature::SpokenSymbols
     }
 
     #[test]
     fn a_dev_feature_in_a_stable_build_is_unlisted_refused_and_off() {
-        assert!(Feature::available_where(stable).all(|feature| feature != Feature::LiveText));
-        assert!(Feature::available_where(|_| true).any(|feature| feature == Feature::LiveText));
-        assert!(resolve("live-text", stable).is_err());
+        assert!(Feature::available_where(stable).all(|feature| feature != Feature::SpokenSymbols));
+        assert!(
+            Feature::available_where(|_| true).any(|feature| feature == Feature::SpokenSymbols)
+        );
+        assert!(resolve("spoken-symbols", stable).is_err());
         assert!(resolve("filler-words", stable).is_ok());
         let labs = LabsSettings {
-            live_text: true,
+            spoken_symbols: true,
             filler_words: true,
             ..LabsSettings::default()
         };
         let bank = encode_where(&labs, stable);
-        assert!(!bank.is_on(Feature::LiveText));
+        assert!(!bank.is_on(Feature::SpokenSymbols));
         assert!(bank.is_on(Feature::FillerWords));
-        assert!(encode_where(&labs, |_| true).is_on(Feature::LiveText));
-        assert!(labs.live_text, "the saved setting is kept");
+        assert!(encode_where(&labs, |_| true).is_on(Feature::SpokenSymbols));
+        assert!(labs.spoken_symbols, "the saved setting is kept");
     }
 
     #[test]
@@ -1156,30 +1177,6 @@ mod tests {
     }
 
     #[test]
-    fn encode_blocks_features_from_other_oses() {
-        let labs = LabsSettings {
-            notch_indicator: true,
-            opencode_in_wsl: true,
-            typed_text: true,
-            live_text: true,
-            screen_recording: true,
-            ..LabsSettings::default()
-        };
-        let bank = encode(&labs);
-        assert!(bank.is_on(Feature::LiveText));
-        assert_eq!(
-            bank.is_on(Feature::NotchIndicator),
-            cfg!(target_os = "macos")
-        );
-        assert_eq!(
-            bank.is_on(Feature::OpenCodeInWsl),
-            cfg!(target_os = "windows")
-        );
-        assert_eq!(bank.is_on(Feature::TypedText), cfg!(target_os = "linux"));
-        assert_eq!(bank.is_on(Feature::ScreenRecording), cfg!(hex_capture));
-    }
-
-    #[test]
     fn unload_idle_clamps_its_minutes() {
         let mut labs = LabsSettings::default();
         assert_eq!(labs.unload_idle_minutes, 15);
@@ -1261,157 +1258,6 @@ mod tests {
             labs.clipboard_phrase_text,
             crate::dictation::clipboard_phrase::DEFAULT_PHRASE
         );
-    }
-
-    #[test]
-    fn unified_capture_requires_screenshots_and_screenshots_declares_companion_keys() {
-        let unified = Feature::UnifiedCapture;
-        assert_eq!(unified.name(), "unified-capture");
-        assert_eq!(unified.settings_key(), "labs.unified_capture");
-        assert_eq!(unified.group(), Group::Annotate);
-        assert_eq!(unified.audience(), Audience::Everyone);
-        assert_eq!(unified.oses(), &[Os::Macos]);
-        assert!(!unified.on(&AppSettings::default()));
-
-        let base = LabsSettings::default();
-        // Turning on unified_capture without screenshots leaves the runtime gate false.
-        apply(&LabsSettings {
-            unified_capture: true,
-            screenshots: false,
-            ..base.clone()
-        });
-        assert!(!unified_capture());
-
-        // With both enabled on macOS, unified_capture() matches screenshots().
-        apply(&LabsSettings {
-            unified_capture: true,
-            screenshots: true,
-            ..base.clone()
-        });
-        assert_eq!(unified_capture(), screenshots());
-
-        // A dev build carries it with Screenshots alone.
-        #[cfg(target_os = "macos")]
-        {
-            apply(&LabsSettings {
-                unified_capture: false,
-                screenshots: true,
-                ..base.clone()
-            });
-            assert!(screenshots());
-            assert!(unified_capture());
-            let _stable = crate::dev_build::pretend_stable();
-            assert!(!unified_capture());
-        }
-        apply(&base);
-
-        for key in [
-            "screenshots.hotkey",
-            "screenshots.area_hotkey",
-            "screenshots.window_hotkey",
-            "screenshots.screen_hotkey",
-            "screenshots.history_hotkey",
-            "screenshots.text_hotkey",
-            "screenshots.folder",
-            "screenshots.format",
-            "screenshots.jpeg_quality",
-            "screenshots.freeze_screen",
-            "screenshots.timer_seconds",
-            "screenshots.window_wallpaper",
-            "screenshots.window_padding",
-            "screenshots.window_shadow",
-            "screenshots.copy_only",
-            "screenshots.image_1x",
-            "screenshots.history_enabled",
-            "screenshots.history_days",
-            "screenshots.cursor_info",
-            "screenshots.hide_desktop_icons",
-            "screenshots.toolbar_position",
-            "screenshots.stack_corner",
-            "screenshots.save_file",
-            "screenshots.copy_file",
-            "screenshots.quick_access",
-            "screenshots.confirm_delete",
-            "screenshots.destination",
-        ] {
-            assert_eq!(Feature::for_settings_key(key), Some(Feature::Screenshots));
-        }
-        for key in [
-            "screenshots.record_hotkey",
-            "screenshots.scale_to_1x",
-            "screenshots.max_resolution",
-            "screenshots.frame_rate",
-            "screenshots.quality",
-            "screenshots.record_codec",
-            "screenshots.export_size",
-            "screenshots.export_folder",
-            "screenshots.record_kind",
-            "screenshots.record_microphone",
-            "screenshots.record_system_audio",
-            "screenshots.record_save_file",
-            "screenshots.record_quick_access",
-            "screenshots.record_copy_file",
-            "screenshots.record_open_editor",
-        ] {
-            assert_eq!(
-                Feature::for_settings_key(key),
-                Some(Feature::ScreenRecording)
-            );
-        }
-    }
-
-    #[test]
-    fn screen_recording_is_independent_of_screenshots_and_annotate() {
-        let feature = Feature::ScreenRecording;
-        assert_eq!(feature.name(), "screen-recording");
-        assert_eq!(feature.settings_key(), "labs.screen_recording");
-        assert_eq!(feature.group(), Group::Annotate);
-        assert_eq!(feature.audience(), Audience::Everyone);
-        assert_eq!(feature.oses(), &[Os::Macos, Os::Windows, Os::Linux]);
-        assert!(!feature.on(&AppSettings::default()));
-        assert_eq!(feature.on_this_os(), cfg!(hex_capture));
-        assert_eq!(feature.added(), 20261215);
-        assert_eq!(
-            feature.extra_settings_keys().len(),
-            15,
-            "recording keys belong to the independent Recording Lab"
-        );
-
-        let base = LabsSettings::default();
-        apply(&LabsSettings {
-            screen_recording: true,
-            screenshots: false,
-            ..base.clone()
-        });
-        assert_eq!(screen_recording(), cfg!(hex_capture));
-        assert!(!screenshots());
-        apply(&base);
-        assert!(!screen_recording());
-    }
-
-    #[test]
-    #[cfg(target_os = "macos")]
-    fn status_hides_companion_screenshot_labs_in_dev_and_lists_them_in_stable() {
-        let mut settings = AppSettings::default();
-        settings.labs.screenshots = true;
-        settings.labs.unified_capture = true;
-        settings.labs.screenshot_auto_close = true;
-        let dev = active_names(&settings);
-        assert!(dev.contains(&"screenshots".to_owned()));
-        assert!(!dev.contains(&"unified-capture".to_owned()));
-        assert!(!dev.contains(&"screenshot-auto-close".to_owned()));
-        {
-            let _stable = crate::dev_build::pretend_stable();
-            let stable = active_names(&settings);
-            assert!(stable.contains(&"screenshots".to_owned()));
-            assert!(stable.contains(&"unified-capture".to_owned()));
-            assert!(stable.contains(&"screenshot-auto-close".to_owned()));
-        }
-        assert!(
-            settings.labs.unified_capture,
-            "the saved switch is untouched"
-        );
-        assert!(settings.labs.screenshot_auto_close);
     }
 
     #[test]

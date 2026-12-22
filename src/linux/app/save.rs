@@ -12,10 +12,6 @@ use crate::app_settings::AppSettings;
 pub(super) fn capture_shortcut(
     settings: &AppSettings,
 ) -> Option<&crate::app_settings::HotkeyBinding> {
-    #[cfg(hex_capture)]
-    if settings.capture.enabled {
-        return Some(&settings.capture.hotkey);
-    }
     let _ = settings;
     None
 }
@@ -57,14 +53,12 @@ pub(super) fn save_shortcut(
     save_with(|settings| match target {
         ShortcutTarget::Dictation => settings.dictation_hotkey = binding,
         ShortcutTarget::PasteLast => settings.paste_last_hotkey = Some(binding),
-        ShortcutTarget::Capture => settings.capture.hotkey = binding,
         ShortcutTarget::RawDictation => settings.raw_dictation_hotkey = Some(binding),
         ShortcutTarget::TypedText => settings.typed_text_hotkey = Some(binding),
         ShortcutTarget::TerminalPaste => settings.terminal_paste_hotkey = Some(binding),
         ShortcutTarget::SecondDictation => settings.second_dictation_hotkey = Some(binding),
         ShortcutTarget::ModelSwitch => settings.model_switch_hotkey = Some(binding),
         ShortcutTarget::Meeting => settings.meetings.hotkey = Some(binding),
-        ShortcutTarget::ScreenshotRecord => settings.screenshots.record_hotkey = Some(binding),
         ShortcutTarget::Cancel => settings.cancel_hotkey = binding,
     })
 }

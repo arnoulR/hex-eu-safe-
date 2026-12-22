@@ -41,8 +41,7 @@ mod os;
 #[path = "meeting/windows.rs"]
 mod os;
 pub(crate) mod window_title;
-/// Each OS's Trash, for capture retention, the Annotate list, and a deleted
-/// model too: Linux and Windows have no `trash` command to fall back on.
+/// Each OS's Trash, for meeting retention and a deleted model too: Linux and Windows have no `trash` command to fall back on.
 pub(crate) use os::move_to_trash;
 #[cfg(target_os = "macos")]
 pub(crate) use os::{

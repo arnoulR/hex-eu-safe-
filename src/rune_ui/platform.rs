@@ -89,8 +89,6 @@ pub(super) struct Capabilities {
     /// Hex links its own `hex` onto PATH: General's Control with an agent
     /// installs the link and its sheet has a Command-line tool row (macOS).
     pub(super) cli_link: bool,
-    /// ScreenCaptureKit encoding, independent audio sources and movie delivery actions.
-    pub(super) recording_options: bool,
 }
 
 impl Capabilities {
@@ -117,7 +115,6 @@ impl Capabilities {
         meeting_import: false,
         airpods_direct_capture: true,
         cli_link: false,
-        recording_options: false,
     };
 
     pub(super) const MACOS: Self = Self {
@@ -143,7 +140,6 @@ impl Capabilities {
         meeting_import: true,
         airpods_direct_capture: false,
         cli_link: true,
-        recording_options: true,
     };
 
     pub(super) const WINDOWS: Self = Self {
@@ -169,7 +165,6 @@ impl Capabilities {
         meeting_import: false,
         airpods_direct_capture: false,
         cli_link: false,
-        recording_options: false,
     };
 
     /// This OS's capabilities, with the rows its window host decides.
@@ -276,53 +271,6 @@ impl NotesAvailability {
     }
 }
 
-/// What the Scrawl pane shows (the `capture` experiment).
-#[cfg(hex_capture)]
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(super) struct ScrawlView {
-    /// Screen Recording, which a capture needs to record the screen.
-    pub(super) screen_recording: bool,
-    /// Screen Recording is on in System Settings, but this Hex can't use it
-    /// until it restarts.
-    pub(super) screen_needs_restart: bool,
-    /// Scrawl's own app runs, so it owns the capture shortcut.
-    pub(super) scrawl_running: bool,
-    /// Use Hex for annotations was pressed and Scrawl has not quit yet.
-    pub(super) quitting_scrawl: bool,
-    /// A captures folder that could not be revealed or chosen.
-    pub(super) folder_error: Option<String>,
-    /// Turning captures on or off failed (the pane sets it).
-    pub(super) enable_error: Option<String>,
-}
-
-#[cfg(hex_capture)]
-impl ScrawlView {
-    /// Screen Recording allowed and Scrawl not running.
-    pub(super) fn preview() -> Self {
-        Self {
-            screen_recording: true,
-            ..Self::default()
-        }
-    }
-}
-
-/// What the Scrawl pane asks the host for.
-#[cfg(hex_capture)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum ScrawlRequest {
-    /// Read Screen Recording and Scrawl's app again now (the pane opened
-    /// or the window became key), not at the next once-a-second refresh.
-    Refresh,
-    /// Use Hex for annotations: ask Scrawl's own app to quit. Nothing else
-    /// ever quits it.
-    QuitScrawl,
-    RevealFolder,
-    /// Open the captures folder chooser. Linux and Windows open it from the
-    /// window (`scrawl::folder`), which saves their settings.
-    #[cfg(target_os = "macos")]
-    ChooseFolder,
-}
-
 /// The OS-only state the panes show; the host keeps it current.
 #[derive(Clone, Debug)]
 pub(super) struct PlatformState {
@@ -411,10 +359,6 @@ pub(super) struct PlatformState {
     /// The dictation event log the Activity pane reads (`live.ndjson`);
     /// `None` where the host keeps none.
     pub(super) activity_log: Option<std::path::PathBuf>,
-    /// The Scrawl pane, while the `capture` experiment is on; `None` hides
-    /// it.
-    #[cfg(hex_capture)]
-    pub(super) scrawl: Option<ScrawlView>,
 }
 
 /// The indicator state HUD Lab demonstrates.
@@ -495,8 +439,6 @@ impl PlatformState {
             demo: None,
             hud: HudLab::default(),
             activity_log: None,
-            #[cfg(hex_capture)]
-            scrawl: None,
         }
     }
 
@@ -731,8 +673,6 @@ pub(super) enum PlatformRequest {
     /// Save Dot scope's tuning as `dot-scope.json`, which the HUD loads at
     /// launch.
     SaveDotScope(crate::rune_hud::dot_scope::Tuning),
-    #[cfg(hex_capture)]
-    Scrawl(ScrawlRequest),
 }
 
 /// Performs a Voice Filter request on the Hex Microphone in this process.
@@ -811,8 +751,8 @@ pub(super) trait NativeHost {
 pub(super) enum PlatformHost {
     /// Linux and Windows: their runtimes own everything but the practice
     /// dictation, which the window reads from the listener's event log. On
-    /// Linux the dictation host runs in this process, so Scrawl and the
-    /// Voice Filter are asked of it directly.
+    /// Linux the dictation host runs in this process, so the Voice Filter is
+    /// asked of it directly.
     Local(super::practice::LocalPractice),
     /// Scenes and tests: requests are recorded, never performed.
     Fixture(Vec<PlatformRequest>),
@@ -825,10 +765,7 @@ impl PlatformHost {
         match self {
             #[cfg(target_os = "linux")]
             Self::Local(_) => {
-                match request {
-                    PlatformRequest::Scrawl(request) => scrawl_request(request),
-                    request => voice_filter_request(request),
-                }
+                voice_filter_request(request);
                 Ok(())
             }
             // Windows: the one permission is the microphone switch in Settings.
@@ -848,9 +785,6 @@ impl PlatformHost {
                     crate::desktop::opencode_catalog::open_url("ms-settings:startupapps")
                         .map_err(|error| format!("{error:#}"))?;
                 }
-                if let PlatformRequest::Scrawl(request) = request {
-                    scrawl_request(request);
-                }
                 Ok(())
             }
             #[cfg(target_os = "macos")]
@@ -869,9 +803,7 @@ impl PlatformHost {
             // Hex Microphone's status is a few atomics on Linux, so it
             // refreshes every frame.
             #[cfg(target_os = "linux")]
-            Self::Local(_) => scrawl_poll(state) | poll_voice_filter(state, true),
-            #[cfg(target_os = "windows")]
-            Self::Local(_) => scrawl_poll(state),
+            Self::Local(_) => poll_voice_filter(state, true),
             _ => false,
         }
     }
@@ -906,35 +838,6 @@ impl PlatformHost {
                 let _ = host.send(PlatformRequest::RefreshLoginItem);
             }
             Self::Fixture(_) => {}
-        }
-    }
-}
-
-/// The Annotate pane on Linux and Windows. Linux's portal asks for the screen at each capture and
-/// Windows asks nothing, so nothing is granted ahead of time, and Scrawl's
-/// own app is macOS's.
-#[cfg(not(target_os = "macos"))]
-fn scrawl_poll(state: &mut PlatformState) -> bool {
-    if state.scrawl.is_some() {
-        return false;
-    }
-    state.scrawl = Some(ScrawlView::preview());
-    true
-}
-
-/// Reveals the captures folder. Choosing another is the window's own
-/// (`scrawl::folder`), since it saves the settings here.
-#[cfg(not(target_os = "macos"))]
-fn scrawl_request(request: ScrawlRequest) {
-    if request == ScrawlRequest::RevealFolder {
-        let folder = crate::app_settings::capture_settings().captures_dir();
-        if std::fs::create_dir_all(&folder).is_ok()
-            && let Err(error) = scrawl_capture::handoff::open_path(&folder)
-        {
-            tracing::warn!(
-                error = format!("{error:#}"),
-                "could not reveal the captures folder"
-            );
         }
     }
 }
@@ -1046,12 +949,6 @@ const DIFFERENCES: &[(&str, Difference)] = &[
         ),
     ),
     (
-        "recording_options",
-        Difference::Pending(
-            "Windows and Linux record with fixed backend settings and save directly to a folder",
-        ),
-    ),
-    (
         "cli_link",
         Difference::OsPattern(
             "hex stays inside Hex.app on macOS; the Linux and Windows installers put it on PATH",
@@ -1062,7 +959,7 @@ const DIFFERENCES: &[(&str, Difference)] = &[
 impl Capabilities {
     /// Every capability by name. Destructuring makes a new capability a
     /// compile error here until it is named.
-    pub(super) fn fields(self) -> [(&'static str, bool); 22] {
+    pub(super) fn fields(self) -> [(&'static str, bool); 21] {
         let Self {
             os: _,
             meetings,
@@ -1086,7 +983,6 @@ impl Capabilities {
             meeting_import,
             airpods_direct_capture,
             cli_link,
-            recording_options,
         } = self;
         [
             ("meetings", meetings),
@@ -1110,7 +1006,6 @@ impl Capabilities {
             ("meeting_import", meeting_import),
             ("airpods_direct_capture", airpods_direct_capture),
             ("cli_link", cli_link),
-            ("recording_options", recording_options),
         ]
     }
 }

@@ -14,8 +14,6 @@ use objc2_foundation::{NSArray, NSData, NSString};
 use super::clipboard_restore::{
     CLIPBOARD_RESTORE_DELAY, ClipboardRestore as SharedClipboardRestore, RestoreDecision,
 };
-#[cfg(hex_capture)]
-use super::recent;
 use super::settle::PasteSettleGate;
 use crate::continuation::{Continuation, InputActivity};
 use crate::keyboard;
@@ -41,15 +39,14 @@ pub(crate) fn paste_generation() -> u64 {
     PASTE_GENERATION.load(Ordering::Acquire)
 }
 
-/// Marks a paste into another app that goes around [`Paster::insert_text`]
-/// (a capture's sheet and summary), so a running watch knows the field may
+/// Marks a paste into another app, so a running watch knows the field may
 /// have changed under it.
-pub(crate) fn note_paste() {
+fn note_paste() {
     PASTE_GENERATION.fetch_add(1, Ordering::AcqRel);
 }
 
 pub struct Paster {
-    #[cfg_attr(not(hex_capture), allow(dead_code))]
+    #[allow(dead_code)]
     pub(super) clipboard: Retained<NSPasteboard>,
     pub(super) activity: InputActivity,
     pub(super) continuation: Continuation,
@@ -266,19 +263,6 @@ impl Paster {
             return Ok(String::new());
         }
         self.insert_text(text, mode, None, audio)
-    }
-
-    /// A selected dictation is text only. The picker has no route, Return,
-    /// or copy-only mode, and it never activates another app.
-    #[cfg(hex_capture)]
-    pub(super) fn insert_recent_text(&mut self, text: &str, target: &recent::Target) -> Result<()> {
-        self.insert_text(
-            text,
-            PasteMode::Continue,
-            Some(&|| target.unchanged()),
-            None,
-        )
-        .map(drop)
     }
 
     fn insert_text(

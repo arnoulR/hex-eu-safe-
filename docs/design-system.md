@@ -38,7 +38,7 @@ navigation with results grouped by sidebar item, and labs stop at three before
 "Show all N labs". ⌘F (Ctrl+F) focuses the field, except in Labs, which keeps
 its own search; ⌘K still opens the popover. Results stay after a pick, the first
 Escape clears them, the next leaves the field. Pane search stays local: Labs
-and Annotations search from the header, while a list with a detail view
+searches from the header, while a list with a detail view
 keeps search over the list. Scroll bars rest hidden, whatever the system
 preference, and show while a body scrolls or the pointer is over it, so a
 pointer without a wheel still finds a thumb to drag. The Paste Last picker's
@@ -160,7 +160,7 @@ uses the search icon's inset (10) for the text inside its selection.
 | `CAPSULE.row_px` / `text_rail()` | 10 / 16 | Text rail matches `METRICS.row_px` (icon spine 24, label rail 40) |
 | `CAPSULE.{header_h, row_h, row_gap}` | 36 / 44 / 2 | Recording and ready panel vertical rhythm |
 | `CAPSULE.{island_h, banner_h, close, panel_w}` | 40 / 44 / 28 / 252 | Island, banner, ✕ hit box, and panel width |
-| `overlay_dock::GAP` | 8 | Between floating surfaces sharing a screen edge (meeting capsules, Annotate, the HUD) |
+| `overlay_dock::GAP` | 8 | Between floating surfaces sharing a screen edge (meeting capsules, the HUD) |
 
 ## Concentric radius system
 
@@ -243,7 +243,7 @@ These live in [`rune_ui/controls.rs`](../src/rune_ui/controls.rs) and
 |---|---|
 | Settings page (the gutter and the rhythm between sections) | `page` (cards on the page's edge, labels `row_px` inside) or `bare_page` (free-standing content on the page's edge); their numbers are `METRICS`, the one set of layout tokens |
 | Settings card, titled group, or group with an action | `card`, `section`, `section_with` (also in sheets). Only the leading group of essentials can go without a heading. Keep settings visible. Reserve disclosures for instructions and fine adjustments. |
-| Settings row (title, description, control) | `setting_row`, `described_row`, `link_row`, `toggle_row`. A whole-row toggle uses `pressable_row` with `row_switch`. Use `p.row_icon` for a glyph and `lists::lead_mark` for a number, app icon or dot. Output and Annotate share `step_row` for numbered steps with an optional description and tag. |
+| Settings row (title, description, control) | `setting_row`, `described_row`, `link_row`, `toggle_row`. A whole-row toggle uses `pressable_row` with `row_switch`. Use `p.row_icon` for a glyph and `lists::lead_mark` for a number, app icon or dot. Output uses `step_row` for numbered steps with an optional description and tag. |
 | A few exclusive choices / a dropdown | `segmented`, `select` (the value and a chevron, no field, in rows and modals alike) |
 | A value whose choices open in a sheet, not a menu | `sheet_button` (the value and a trailing chevron) |
 | Main, other, and destructive actions | `button(…, ButtonKind::{Primary, Secondary, Danger}, …)` in a pane header, a modal footer, or free-standing; inside a row: `lists::row_button` (24 pt, `ROW_CONTROL_H`, as tall as a row's select or value, so an action never stands taller than the choice beside it; `small_button` is its Secondary); icon only (with an accessible label): `icon_button` |
@@ -260,7 +260,7 @@ These live in [`rune_ui/controls.rs`](../src/rune_ui/controls.rs) and
 | Keyboard-selectable list (sidebar, list + detail, picker languages) | `source_list` around rows made with `list_row` or `source_item` |
 | Nothing to show, errors | `message`, `placeholder`, `error_panel` |
 | A permission's Allow / Allowed control | `permission_control`, `allowed` |
-| A feature's setup screen, shown until it is on (Meetings, Annotate) | `lists::setup_header` (icon badge, heading, one line), one `card` of the things worth deciding first, and the one Primary button that turns it on, in a `METRICS.setup_w` column centred in the pane, with no pane header above it |
+| A feature's setup screen, shown until it is on (Meetings) | `lists::setup_header` (icon badge, heading, one line), one `card` of the things worth deciding first, and the one Primary button that turns it on, in a `METRICS.setup_w` column centred in the pane, with no pane header above it |
 | Slider | `slider` |
 
 Pane-specific pieces stay in their pane module: the listener card and model
@@ -301,9 +301,7 @@ missing capability omits the row instead of imitating it.
 
 To try the panel without starting the service or reading your settings,
 run `cargo run --features live-knobs -- app -- --scene mac-settings`.
-Use `mac-settings-rows` for the new layout; on macOS,
-`mac-settings-rows-knobs` is the same fixture with Capture (Screenshots
-and Annotate) available in the sidebar. To run the full app with a
+Use `mac-settings-rows` for the new layout. To run the full app with a
 separate data folder on macOS:
 
 ```sh

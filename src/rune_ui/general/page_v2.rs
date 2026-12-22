@@ -32,7 +32,6 @@ const GROUPS: &[(&str, &[&str])] = &[
             "extra-shortcut",
             "more-dictation-shortcut",
             "terminal-paste-shortcut",
-            "annotate-shortcut",
             "configure-shortcuts",
             "paste-last",
         ],
@@ -71,6 +70,8 @@ const GROUPS: &[(&str, &[&str])] = &[
         "while-dictating",
         &[
             "indicator",
+            "indicator-timer",
+            "indicator-live-text",
             "sound-set",
             "while-dictating",
             "recording-duck-volume",
@@ -416,6 +417,47 @@ pub(super) fn indicator_row(ui: &Ui, p: Paint, layer: &mut Vec<El>) -> CardRow {
     );
     let subtitle = tr("The pill that shows Hex is listening");
     icon_row(p, "indicator", &PANEL, title, Some(subtitle), control).into()
+}
+
+/// What the recording widget beside the HUD adds: the recording's time,
+/// and the last few lines of what you've said so far.
+pub(super) fn indicator_widget_rows(ui: &Ui, p: Paint) -> [CardRow; 2] {
+    let settings = &ui.settings;
+    // Said only while it's on: the chosen model may never show live words.
+    let note = settings
+        .indicator_live_text
+        .then(|| crate::rune_ui::labs::live_text_note(ui))
+        .flatten();
+    [
+        icon_toggle_row(
+            p,
+            "indicator-timer",
+            &TIMER,
+            tr("Show recording time"),
+            tr("A clock beside the recording indicator counts up while you dictate"),
+            settings.indicator_timer,
+            |ui: &mut Ui| {
+                let enabled = !ui.settings.indicator_timer;
+                ui.update(|settings| settings.indicator_timer = enabled);
+            },
+        )
+        .into(),
+        icon_toggle_row(
+            p,
+            "indicator-live-text",
+            &TEXT_TOOL,
+            tr("Show live transcript"),
+            note.as_deref().unwrap_or(tr(
+                "The last few lines of what you're saying, beside the recording indicator",
+            )),
+            settings.indicator_live_text,
+            |ui: &mut Ui| {
+                let enabled = !ui.settings.indicator_live_text;
+                ui.update(|settings| settings.indicator_live_text = enabled);
+            },
+        )
+        .into(),
+    ]
 }
 
 /// Two update channels, and Stable is the normal one: a switch for the

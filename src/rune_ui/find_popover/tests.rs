@@ -30,11 +30,8 @@ impl Drop for RestoreLanguage {
 fn show(rt: &mut Runtime<Ui>, pane: Pane) {
     rt.update(move |ui, tx| {
         ui.select_pane(pane, tx);
-        match pane {
-            Pane::Meetings => meetings::select_view(ui, meetings::View::Settings, tx),
-            #[cfg(hex_capture)]
-            Pane::Annotate => scrawl::select_view(ui, scrawl::View::Settings, tx),
-            _ => {}
+        if pane == Pane::Meetings {
+            meetings::select_view(ui, meetings::View::Settings, tx);
         }
     });
     rt.settle_all();
@@ -148,10 +145,6 @@ fn indexed_settings_focus_their_own_control_without_saving() {
         "commands",
         "meetings-settings",
         "meetings-off",
-        #[cfg(hex_capture)]
-        "mac-annotate",
-        #[cfg(hex_capture)]
-        "mac-scrawl-off",
     ] {
         let mut rt = runtime(scene);
         let before = rt.state.settings.clone();
@@ -192,40 +185,6 @@ fn indexed_settings_focus_their_own_control_without_saving() {
 
 fn top(all: &[Entry], query: &str) -> Option<Link> {
     rank(all, query).first().map(|e| e.link)
-}
-
-#[cfg(all(target_os = "macos", hex_capture))]
-#[test]
-fn capture_shortcuts_focus_their_own_recorders_without_editing() {
-    let mut rt = runtime("mac-screenshots");
-    let before = rt.state.settings.clone();
-    let all = entries(&rt.state);
-    for (title, key, recorder, alias) in [
-        (
-            "Open capture toolbar",
-            "screenshot-shortcut",
-            "screenshot-hotkey",
-            "screenshot",
-        ),
-        (
-            "Capture area",
-            "screenshot-area-shortcut",
-            "screenshot-area-hotkey",
-            "region hotkey",
-        ),
-    ] {
-        let link = Link::Setting(Pane::Screenshots, key);
-        assert_eq!(top(&all, title), Some(link));
-        let entry = all.iter().find(|entry| entry.link == link).unwrap();
-        assert_eq!(entry.section, Some(tr("Shortcuts")));
-        assert!(rank::hit(entry, alias).is_some());
-        rt.update(move |ui, tx| assert!(reveal(ui, tx, link)));
-        rt.settle_all();
-        rt.frame(0.0);
-        assert!(focus(&rt).unwrap_or_default().ends_with(recorder));
-        assert!(rt.state.capture == settings::Capture::Idle);
-        assert!(rt.state.settings == before);
-    }
 }
 
 #[test]
@@ -386,23 +345,6 @@ fn an_unavailable_shortcut_is_not_a_setting_hit() {
         == Link::Lab(labs::Lab::Feature(
             crate::labs::Feature::SecondDictationShortcut
         ))));
-}
-
-#[cfg(hex_capture)]
-#[test]
-fn annotate_only_lists_when_the_store_has_its_card() {
-    let mut rt = runtime("mac-scrawl");
-    let lab = Link::Lab(labs::Lab::Annotate);
-    assert!(entries(&rt.state).iter().any(|e| e.link == lab));
-    let before = rt.state.settings.clone();
-    rt.update(move |ui, tx| {
-        reveal(ui, tx, lab);
-    });
-    rt.frame(0.0);
-    assert!(focus(&rt).unwrap_or_default().ends_with("/lab-annotate"));
-    assert!(rt.state.settings == before);
-    rt.state.platform.scrawl = None;
-    assert!(!entries(&rt.state).iter().any(|e| e.link == lab));
 }
 
 /// The sidebar's field, with Labs › New settings window on.

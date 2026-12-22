@@ -527,21 +527,6 @@ fn float_on_xwayland(capsule: &OverlayHandle<Capsule>) {
     let _ = capsule;
 }
 
-/// The two capsules: the timed panel (offer, call ended, ready) and the
-/// recording capsule in the configured corner.
-#[cfg(hex_capture)]
-static MEETING_CAPSULES: std::sync::OnceLock<(OverlayHandle<Capsule>, OverlayHandle<Capsule>)> =
-    std::sync::OnceLock::new();
-
-/// Follows `capture.show_overlays_in_recordings` on the meeting capsule overlays.
-#[cfg(hex_capture)]
-pub(crate) fn show_in_recordings(shown: bool) {
-    if let Some((panel, pill)) = MEETING_CAPSULES.get() {
-        panel.set_exclude_from_capture(!shown);
-        pill.set_exclude_from_capture(!shown);
-    }
-}
-
 pub(crate) struct MeetingCapsules {
     panel: OverlayHandle<Capsule>,
     /// Who currently owns the recording window (`pill.handle`) outside an active
@@ -708,16 +693,7 @@ impl MeetingCapsules {
                 // lines, a finished meeting's summary): a screen share or a
                 // recording of the screen leaves them out, as far as the OS can.
                 .options(rune::OverlayOptions {
-                    exclude_from_capture: {
-                        #[cfg(hex_capture)]
-                        {
-                            !crate::capture_host::own_windows_recorded()
-                        }
-                        #[cfg(not(hex_capture))]
-                        {
-                            true
-                        }
-                    },
+                    exclude_from_capture: true,
                     ..Default::default()
                 })
                 // Hidden meeting capsules hold no GPU surface, swapchain, or HWND
@@ -816,8 +792,6 @@ impl MeetingCapsules {
         panel.update(move |capsule, _| {
             capsule.keep_recording = Some(Arc::new(move || kept.keep_recording()));
         });
-        #[cfg(hex_capture)]
-        let _ = MEETING_CAPSULES.set((panel.clone(), pill.handle.clone()));
         Self {
             panel,
             host: Default::default(),

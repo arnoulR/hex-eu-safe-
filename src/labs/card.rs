@@ -1,6 +1,5 @@
 //! The English title and line each Labs card shows. The window translates
-//! them (`desktop::i18n`), and Hex's website builds a page per lab from them
-//! (`labs::web`, `site/src/labs.json`).
+//! them (`desktop::i18n`).
 
 use super::Feature;
 
@@ -9,7 +8,6 @@ impl Feature {
     pub const fn title(self) -> &'static str {
         match self {
             Self::VoiceFilter => "Voice Filter",
-            Self::LiveText => "Live text",
             Self::FasterLiveText => "Faster live text",
             Self::LiveTyping => "Live typing",
             Self::CompositorShortcuts => "Compositor shortcuts",
@@ -62,11 +60,6 @@ impl Feature {
             Self::TypedText => "Transform typed text",
             Self::NotchIndicator => "Notch indicator",
             Self::GnomeMeetingCapsules => "Call recording controls on GNOME",
-            Self::GnomeAnnotate => "Annotate on GNOME",
-            Self::AnnotatePointerScreen => "Record the screen under the pointer",
-            Self::Screenshots => "Screenshots",
-            Self::ScreenRecording => "Screen recording",
-            Self::AnnotateReplay => "Annotate last 15 seconds",
             Self::CapsLockDictation => "Caps Lock dictation",
             Self::OpenCodeInWsl => "OpenCode in WSL",
             Self::ApiProcessing => "Process API transcripts",
@@ -78,7 +71,6 @@ impl Feature {
             Self::HideUnansweredInvites => "Hide unanswered invitations",
             Self::VoicePrompt => "Rewrite by voice",
             Self::CursorContext => "Rewrite reads nearby text",
-            Self::CopyCaptureZip => "Copy a capture as one file",
             Self::YoloMode => "YOLO mode",
             Self::CopyDictationAudio => "Copy dictation audio",
             Self::StopPhrase => "Stop phrase",
@@ -89,12 +81,6 @@ impl Feature {
             Self::KeepCancelledWords => "Keep cancelled words",
             Self::VocabularyFiles => "Vocabulary files",
             Self::VocabularyMenu => "Vocabulary menu",
-            Self::AnnotateAgentTools => "Agent tools for captures",
-            Self::AnnotateAgentInstall => "Install agent skill from Annotate",
-            Self::AnnotateShortcutPastes => "Shortcut pastes a capture",
-            Self::AnnotateLastSession => "Suggest the last session",
-            Self::AnnotateRepeatSend => "Repeat the last send",
-            Self::AnnotateArrowSuggestions => "Arrow keys pick a session",
             Self::Signature => "Signature",
             Self::DictationStyle => "Dictation style",
             Self::HudHeight => "HUD height",
@@ -106,13 +92,11 @@ impl Feature {
             Self::MeetingMicrophoneMute => "Mute the microphone while recording",
             Self::MeetingAudioSource => "Choose meeting audio",
             Self::MiddleMouseDictation => "Middle mouse dictation",
-            Self::ScreenshotAutoClose => "Auto-close screenshot cards",
             Self::HideMeetingMenuBarTimer => "Hide meeting timer in menu bar",
             Self::DictationMenu => "Dictate from menu bar",
             Self::LiquidGlassHud => "Liquid Glass HUD",
             Self::VoiceRemote => "Voice remote",
             Self::MeetingShortcut => "Meeting shortcut",
-            Self::UnifiedCapture => "Unified capture",
             Self::ClassicIndicator => "Classic indicator",
             Self::RiseAndFallSounds => "Rise and fall sounds",
             Self::MeetAppSpeakerNames => "Google Meet speaker names",
@@ -147,9 +131,6 @@ impl Feature {
     pub const fn summary(self) -> &'static str {
         match self {
             Self::VoiceFilter => "A Hex Microphone other apps can pick, with live voice filters",
-            Self::LiveText => {
-                "Show your words next to the small recording indicator (Dictation HUD) as you speak, before the text is pasted"
-            }
             Self::FasterLiveText => {
                 "Show live words sooner, and paste text from the same shorter lookahead, at a little more GPU work"
             }
@@ -299,18 +280,6 @@ impl Feature {
             Self::GnomeMeetingCapsules => {
                 "On GNOME, float the recording offer and the small recording indicator over your call. Works only while XWayland is already running"
             }
-            Self::GnomeAnnotate => {
-                "On GNOME, show Annotate's recording controls and drawing over your screen. Works only while XWayland is already running. Esc can't stop drawing there, so use the pen button or let go of the Annotate key."
-            }
-            Self::AnnotatePointerScreen => {
-                "On Wayland, a capture records the monitor you point at, and each monitor remembers its own screen"
-            }
-            Self::Screenshots => {
-                "Press ⌘⇧4 to capture an area, or press Space for a window. The shot goes on the clipboard and into a folder"
-            }
-            Self::AnnotateReplay => {
-                "Save the last 15 seconds of your screen. macOS shows the screen-recording dot the whole time it's on"
-            }
             Self::CapsLockDictation => {
                 "Press Caps Lock to start dictating and again to finish. Hex keeps Caps Lock off and uses its light while it records and writes the text"
             }
@@ -344,9 +313,6 @@ impl Feature {
             Self::CursorContext => {
                 "Rewrite uses the text around the cursor to spell names and terms right and fit where it pastes."
             }
-            Self::CopyCaptureZip => {
-                "A finished Annotate capture copies as one zip file, without the video or audio"
-            }
             Self::YoloMode => {
                 "Press Return after a dictation is pasted, so the message sends itself"
             }
@@ -379,24 +345,6 @@ impl Feature {
             }
             Self::VocabularyMenu => {
                 "Add terms to Vocabulary from the menu bar, or open the Vocabulary sheet"
-            }
-            Self::AnnotateAgentTools => {
-                "Adds hex annotate zoom, inspect, frames, and skill so coding agents can read a capture closely"
-            }
-            Self::AnnotateAgentInstall => {
-                "Adds an Agents section to the Annotate pane that writes the hex-annotate skill into Claude Code, Codex, OpenCode, or Pi, and on macOS links hex onto PATH"
-            }
-            Self::AnnotateShortcutPastes => {
-                "Press the Annotate shortcut again to paste a finished capture when its capsule shows Paste"
-            }
-            Self::AnnotateLastSession => {
-                "Suggests the session your last capture of the same site, terminal folder, or app went to"
-            }
-            Self::AnnotateArrowSuggestions => {
-                "Opens a finished capture's top five sessions so the arrow keys and Return send it"
-            }
-            Self::AnnotateRepeatSend => {
-                "Sends a capture to the session you picked for the same site, terminal folder, or app in the last five minutes"
             }
             Self::Signature => "Add a line to the end of each dictation, such as \"Sent from Hex\"",
             Self::DictationStyle => {
@@ -438,12 +386,6 @@ impl Feature {
             Self::MiddleMouseDictation => {
                 "Hold the middle mouse button for half a second to start dictating hands-free, and again to finish. Escape cancels"
             }
-            Self::ScreenRecording => {
-                "Record an area, a window or an entire screen with optional audio"
-            }
-            Self::ScreenshotAutoClose => {
-                "Close each screenshot card in the corner by itself after five seconds, unless your pointer is on it"
-            }
             Self::HideMeetingMenuBarTimer => {
                 "Show only Hex's recording icon in the menu bar while a meeting records, without the elapsed time beside it"
             }
@@ -457,9 +399,6 @@ impl Feature {
                 "Scroll windows and switch OpenCode sessions silently by voice, with a brief HUD echo and no spoken reply"
             }
             Self::MeetingShortcut => "Start or stop recording a meeting with a keyboard shortcut",
-            Self::UnifiedCapture => {
-                "One capture bar for screenshots and recordings, a finer crosshair, and Shift to annotate"
-            }
             Self::ClassicIndicator => {
                 "Show Hex's classic slim red recording bar instead of the dot indicator"
             }

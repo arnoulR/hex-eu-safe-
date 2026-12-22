@@ -35,7 +35,7 @@ Settings if you rely on a bare Alt elsewhere. To let another app use the same
 key, such as a Discord push-to-talk key, turn on **Share dictation shortcut
 with other apps** in General: Hex still reacts to it but passes its
 key-down and key-up on, which can also trigger that binding in other apps. A
-key Hex swallows while Alt or Windows is held (Paste Last, Annotate, the model
+key Hex swallows while Alt or Windows is held (Paste Last, the model
 switch, or another dictation shortcut) still masks that release when shared.
 In Hold mode, tap the shortcut twice within
 300 ms to lock recording, then press it again to finish. Paste Last defaults to
@@ -245,11 +245,10 @@ as they do on macOS: `status`, `start`, `quit`, `restart`, `dictation
 start|stop|cancel|toggle` (with `stop --print`), `paste-last`, `settings`,
 `model`, `window`, `vocabulary`, `history clear`, `check-for-updates`,
 `launch-at-login` (the Run key), `onboarding reset`, `logs`, and `commands
-init|check`, `annotate`, `meetings record|stop|copy-last`, `history`, and
+init|check`, `meetings record|stop|copy-last`, `history`, and
 `mcp`. They reach it through its local API (`local-api.json` in
 `%APPDATA%\hex` and the bearer-authenticated `POST /control`). Dictation commands go
-to the listener's own loop as a shortcut press would, and `annotate`
-start, stop, cancel, and status wait for its capture host. `history`,
+to the listener's own loop as a shortcut press would. `history`,
 `meetings`, and `mcp` work as on macOS. `hex restart`
 quits, waits for the drain, and starts `hex app --hidden` again.
 
@@ -424,10 +423,6 @@ the lab adds
 the default distribution's registration and a Linux workspace path for
 `x-opencode-directory`. With the lab on, a WSL service that answers is used
 ahead of a Windows one; the Windows service is used when WSL answers nothing.
-Annotate's capture sends use the same service: the summary header and the
-prompt's "Recorded at" line both name the capture folder as a Linux `/mnt/…`
-path. Annotate's Copy and Paste keep the Windows path in the header and add
-an "Open the folder at /mnt/…" line under it while that service answers.
 Off, Hex reads only the Windows registration and an OpenCode in WSL isn't found.
 Remaining panes should be added only with their complete Windows behavior;
 empty look-alike screens do not count as parity.

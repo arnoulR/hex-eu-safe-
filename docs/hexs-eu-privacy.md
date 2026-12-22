@@ -209,8 +209,8 @@ HexS removes two features that sent content to OpenCode's hosted gateway (`openc
   `settings.json` loads without error and is ignored.
 - **Annotate's Jev routing** (Auto-send with Jev, `hex annotate route --ask-jev`), which sent a
   capture's screen text, speech and open session titles to a hosted model to pick a session.
-  Annotate still routes captures with saved rules and local weighing only. An old `jevRouting`
-  or `jevApiKey` in Scrawl's config or in `capture.routing` is ignored.
+  HexS has since removed Annotate altogether. Old `capture.*` settings, including `jevRouting`
+  and `jevApiKey`, load without error and are ignored.
 
 ## What HexS does not change
 

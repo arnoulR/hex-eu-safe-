@@ -560,56 +560,6 @@ pub(crate) fn bluetooth_idle_device(
     )
 }
 
-/// Opens `device` alone, or fails: never the system default or another
-/// input in its place, so nothing else is opened on the way.
-#[cfg(target_os = "macos")]
-pub fn open_named_input(device: &str) -> Result<AudioInput> {
-    let opened = open_configured_input(&OpenRequest {
-        stereo_hfp: false,
-        device_override: None,
-        selected_device: Some(device.to_owned()),
-        fallback: SelectedFallback::Never,
-        keep: None,
-        avoids_bluetooth: false,
-        call_input: None,
-        renegotiate_rate: false,
-        voice_processing: false,
-        voice_processing_fallback: false,
-        allow_direct_airpods: false,
-    })?;
-    match opened {
-        Opened::Input(input) if input.device_name == device => Ok(*input),
-        Opened::Input(input) => Err(eyre!(
-            "{device} wouldn't open ({} stood in)",
-            input.device_name
-        )),
-        Opened::Unchanged { .. } => Err(eyre!("{device} resolved to no new input")),
-    }
-}
-
-/// Opens the input dictation would open now: the saved microphone, else the
-/// system default, passing over Hex Microphone and (as set) a Bluetooth
-/// default. For a level meter while dictation's own is closed.
-#[cfg(target_os = "macos")]
-pub fn open_dictation_input(selected_device: Option<&str>) -> Result<AudioInput> {
-    match open_configured_input(&OpenRequest {
-        stereo_hfp: false,
-        device_override: None,
-        selected_device: selected_device.map(str::to_owned),
-        fallback: SelectedFallback::Immediate,
-        keep: None,
-        avoids_bluetooth: true,
-        call_input: None,
-        renegotiate_rate: false,
-        voice_processing: false,
-        voice_processing_fallback: false,
-        allow_direct_airpods: false,
-    })? {
-        Opened::Input(input) => Ok(*input),
-        Opened::Unchanged { .. } => Err(eyre!("nothing was open to keep")),
-    }
-}
-
 /// Opens the microphone a meeting records: the input its call app records
 /// from (`call_input`, a device UID) when that opens, else one resolved like
 /// dictation's but keeping a Bluetooth default a call app on a headset uses;

@@ -29,7 +29,7 @@ self-updates, because every official artifact targets x86-64-v3 and would not
 start on that processor.
 
 Linux opens the same window as macOS and Windows: General, Output, History,
-Meetings, Annotate, and Labs.
+Meetings, Statistics, and Labs.
 Paste on Wayland uses `wtype` where the compositor offers the virtual keyboard
 protocol (wlroots compositors, niri) and the desktop's RemoteDesktop portal
 elsewhere (KDE, GNOME). Shortcuts are general: the desktop's GlobalShortcuts portal when it has one, otherwise
@@ -153,7 +153,7 @@ replaces only the executable. `hex quit` and `hex restart` refuse while a
 dictation records or transcribes unless `--force`. Linux runs the same
 control commands as macOS ([docs/cli.md](cli.md)): `settings`, `model`,
 `window`, `vocabulary`, `history clear`, `check-for-updates`, `onboarding
-reset`, `annotate status`, `launch-at-login` (the XDG autostart entry),
+reset`, `launch-at-login` (the XDG autostart entry),
 `logs`, `commands init|check`, `history`, `meetings`, and `mcp`.
 
 A launch first asks the running Hex over its socket. If one answers, it
@@ -213,7 +213,7 @@ that fails to open still leaves dictation running without the window.
 The socket is owner-only in Hex's data directory, with same-user peer
 credentials, versioned bounded frames, bounded queues, and I/O deadlines. It is
 not a network API or the macOS embedded transcription SDK service. It carries
-`Activate`, `Status`, and Annotate's recording commands. The `hex` control
+`Activate` and `Status`. The `hex` control
 commands reach Hex through its local API's `POST /control`; dictation
 commands go straight from there to the listener, never through the window.
 The local API's `/dictations` (the TypeScript SDK's `hex.dictation`) also
@@ -565,8 +565,7 @@ dictation rules:
   that happens, record a dictation shortcut without Alt, such as
   Ctrl+Shift+Space, and likewise for Paste last dictation (Ctrl+Alt+V by
   default). Keys you change in GNOME Settings › Keyboard work at once,
-  and Hex's Settings and `hex status --json` show them. Annotate's shortcut (F9
-  by default) sits under the dictation shortcut in General. **Disable** (General or the tray) keeps Hex disabled
+  and Hex's Settings and `hex status --json` show them. **Disable** (General or the tray) keeps Hex disabled
   across restarts until you enable it again. On GNOME, Disable also removes
   Hex's entries from Settings › Keyboard › Global Shortcuts; Enable then asks
   you to approve them again. Hex also removes the duplicate list that versions
@@ -583,7 +582,7 @@ dictation rules:
   (#1023). Hex still logs the
   paste as sent. Ctrl+Space or a key without modifiers works.
   Hyprland names each shortcut `anomaly.hex:<shortcut>`: `anomaly.hex:dictation`,
-  `anomaly.hex:paste-last`, `anomaly.hex:capture` (Annotate),
+  `anomaly.hex:paste-last`,
   `anomaly.hex:raw-dictation` (Dictate without processing), and
   `anomaly.hex:terminal-paste` (Labs › Terminal paste shortcut, while on).
   The names stay the
@@ -640,9 +639,8 @@ GNOME 46 and older (Ubuntu 24.04) have no shortcuts portal. There, Settings ›
 Desktop shortcuts › **Add GNOME keyboard shortcuts** writes Hex's own entries
 into GNOME Settings › Keyboard › Custom Shortcuts with your shortcuts:
 `hex dictation toggle` (GNOME runs custom shortcuts on the key press only, so
-dictation toggles), `hex paste-last`, `hex typed-text` while Transform typed
-text is on and its shortcut is bound, and `hex annotate toggle` while Annotate
-is on. Hex removes them while it's disabled and puts them back when you enable
+dictation toggles), `hex paste-last`, and `hex typed-text` while Transform typed
+text is on and its shortcut is bound. Hex removes them while it's disabled and puts them back when you enable
 it; **Remove** takes them out for good. Quitting, restarting, or updating Hex
 leaves them in place (they do nothing while Hex isn't running), and Hex writes
 only entries that changed. Before uninstalling Hex, choose **Remove** so its
@@ -683,9 +681,6 @@ so its key returns to your applications.
 
 Shortcuts need a non-modifier key. Modifier-only shortcuts, such as Super
 alone, are not supported on Linux.
-
-On X11, Hex grabs Escape only while Annotate draws, where it stops drawing. If
-another application holds it, drawing goes on and Hex logs it once.
 
 Recording sounds are enabled at 50% volume by default, including when upgrading
 older settings. A start sound is queued immediately when the shortcut starts capture,
@@ -789,8 +784,8 @@ whenever a session starts, so reopening it per paste would pop up constantly.
 
   There is no silent XWayland, direct-typing, uinput, or privileged
   input-injection fallback; the only XWayland uses besides the HUD are the
-  opt-in clipboard restore above, the opt-in call recording controls
-  below, and the opt-in Annotate overlays below. Transcript text travels on stdin, not command-line
+  opt-in clipboard restore above and the opt-in call recording controls
+  below. Transcript text travels on stdin, not command-line
   arguments.
 - Labs › Read text from screen (`hex labs on local-ocr`, off by default) is
   the one opt-in exception: it captures only the focused window in memory as a
@@ -813,12 +808,7 @@ whenever a session starts, so reopening it per paste would pop up constantly.
   on GNOME (`hex labs on gnome-meeting-capsules`, off by default): the offer
   and recording capsule then float over the call on XWayland, taking clicks
   on their buttons but never keyboard focus. It works only while XWayland is
-  already running; Hex never starts it. Annotate's capsule and ink take
-  clicks too, so a capture records with no capsule unless you opt in to Labs ›
-  Annotate on GNOME (`hex labs on gnome-annotate`, off by default): the
-  capsule and ink then float on XWayland the same way. Esc can't stop drawing
-  there, so use the capsule's pen button or let go of a held Annotate key (a
-  tap of it stops the recording). With neither, Settings reports that the HUD
+  already running; Hex never starts it. With neither overlay, Settings reports that the HUD
   is unavailable rather than presenting a normal focus-taking window as an
   overlay.
 - Shortcuts come from the GlobalShortcuts portal or from your own keybindings

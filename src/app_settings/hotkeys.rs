@@ -758,151 +758,6 @@ impl HotkeyBinding {
         binding
     }
 
-    /// Option-Shift-S, Scrawl's capture shortcut; F9 on Linux. Annotate's
-    /// one key is held to draw while the other hand moves the mouse, so on
-    /// Linux it's a single key one hand holds easily: F9 is free in Hex's
-    /// defaults (Alt+Space, Ctrl+Alt+V) and in the common desktops', where
-    /// F10 opens GTK's menu bar, F11 is full screen and F12 is often a
-    /// dropdown terminal.
-    #[cfg(hex_capture)]
-    pub fn capture_default() -> Self {
-        #[cfg(target_os = "macos")]
-        let binding = Self {
-            modifiers: HotkeyModifiers {
-                option: Some(ModifierSide::Either),
-                shift: Some(ModifierSide::Either),
-                ..Default::default()
-            },
-            key: Some(HotkeyKey {
-                code: layout_key_code('s').unwrap_or(1),
-                label: "S".into(),
-            }),
-        };
-        #[cfg(not(target_os = "macos"))]
-        let binding = Self::chord(HotkeyModifiers::default(), "f9");
-        binding
-    }
-
-    /// Control-Option-Command plus an ANSI digit: the macOS developer-build
-    /// capture shortcut fresh settings start with. The "1".."7" key codes are
-    /// their ANSI positions, as macOS binds them on every layout.
-    fn screenshot_dev_default(code: u16, label: &str) -> Self {
-        Self {
-            modifiers: HotkeyModifiers {
-                control: Some(ModifierSide::Either),
-                option: Some(ModifierSide::Either),
-                command: Some(ModifierSide::Either),
-                ..Default::default()
-            },
-            key: Some(HotkeyKey {
-                code,
-                label: label.into(),
-            }),
-        }
-    }
-
-    /// The stable macOS Command-Shift default, or Control-Shift off macOS.
-    fn screenshot_stable_chord(_code: u16, label: &str) -> Self {
-        #[cfg(target_os = "macos")]
-        let binding = Self {
-            modifiers: HotkeyModifiers {
-                command: Some(ModifierSide::Either),
-                shift: Some(ModifierSide::Either),
-                ..Default::default()
-            },
-            key: Some(HotkeyKey {
-                code: _code,
-                label: label.into(),
-            }),
-        };
-        #[cfg(not(target_os = "macos"))]
-        let binding = Self::chord(
-            HotkeyModifiers {
-                control: Some(ModifierSide::Either),
-                shift: Some(ModifierSide::Either),
-                ..Default::default()
-            },
-            &label.to_ascii_lowercase(),
-        );
-        binding
-    }
-
-    /// A macOS developer-build default for an optional Screenshots shortcut;
-    /// None outside macOS dev builds.
-    fn screenshot_optional_default(code: u16, label: &str) -> Option<Self> {
-        if cfg!(target_os = "macos") && crate::dev_build::is_dev_build() {
-            Some(Self::screenshot_dev_default(code, label))
-        } else {
-            None
-        }
-    }
-
-    /// Open capture toolbar: Control-Option-Command-1 in macOS dev builds,
-    /// Command-Shift-4 in stable macOS builds (Control-Shift-4 elsewhere).
-    pub fn screenshot_default() -> Self {
-        if cfg!(target_os = "macos") && crate::dev_build::is_dev_build() {
-            Self::screenshot_dev_default(18, "1")
-        } else {
-            Self::screenshot_stable_chord(21, "4")
-        }
-    }
-
-    /// Stable builds' Open capture toolbar default, regardless of the
-    /// running build's dev state.
-    pub(crate) fn screenshot_stable_default() -> Self {
-        Self::screenshot_stable_chord(21, "4")
-    }
-
-    /// Screen recording: Control-Option-Command-7 in macOS dev builds,
-    /// Command-Shift-5 in stable macOS builds (Control-Shift-5 elsewhere).
-    pub fn screenshot_record_default() -> Self {
-        if cfg!(target_os = "macos") && crate::dev_build::is_dev_build() {
-            Self::screenshot_dev_default(26, "7")
-        } else {
-            Self::screenshot_stable_chord(23, "5")
-        }
-    }
-
-    /// Stable builds' screen recording default.
-    pub(crate) fn screenshot_record_stable_default() -> Self {
-        Self::screenshot_stable_chord(23, "5")
-    }
-
-    /// Copy text: Control-Option-Command-3 in macOS dev builds,
-    /// Command-Shift-2 in stable macOS builds (Control-Shift-2 elsewhere).
-    pub fn screenshot_text_default() -> Self {
-        if cfg!(target_os = "macos") && crate::dev_build::is_dev_build() {
-            Self::screenshot_dev_default(20, "3")
-        } else {
-            Self::screenshot_stable_chord(19, "2")
-        }
-    }
-
-    /// Stable builds' copy-text default.
-    pub(crate) fn screenshot_text_stable_default() -> Self {
-        Self::screenshot_stable_chord(19, "2")
-    }
-
-    /// Capture area: Control-Option-Command-2 only in macOS dev builds.
-    pub fn screenshot_area_default() -> Option<Self> {
-        Self::screenshot_optional_default(19, "2")
-    }
-
-    /// Capture window: Control-Option-Command-4 only in macOS dev builds.
-    pub fn screenshot_window_default() -> Option<Self> {
-        Self::screenshot_optional_default(21, "4")
-    }
-
-    /// Capture full screen: Control-Option-Command-5 only in macOS dev builds.
-    pub fn screenshot_screen_default() -> Option<Self> {
-        Self::screenshot_optional_default(23, "5")
-    }
-
-    /// Screenshot history: Control-Option-Command-6 only in macOS dev builds.
-    pub fn screenshot_history_default() -> Option<Self> {
-        Self::screenshot_optional_default(22, "6")
-    }
-
     /// Escape, with no modifier.
     pub fn cancel_default() -> Self {
         #[cfg(target_os = "macos")]
@@ -918,43 +773,6 @@ impl HotkeyBinding {
         let binding = Self::chord(HotkeyModifiers::default(), "escape");
         binding
     }
-}
-
-/// Scrawl's record shortcut from its app's `{key_code, carbon_modifiers,
-/// label}` file; a shortcut without a modifier is not Scrawl's.
-#[cfg(hex_capture)]
-pub(super) fn scrawl_shortcut(bytes: &[u8]) -> Option<HotkeyBinding> {
-    #[derive(Deserialize)]
-    struct Shortcut {
-        key_code: u16,
-        carbon_modifiers: u32,
-        label: String,
-    }
-    const COMMAND: u32 = 1 << 8;
-    const SHIFT: u32 = 1 << 9;
-    const OPTION: u32 = 1 << 11;
-    const CONTROL: u32 = 1 << 12;
-    let shortcut: Shortcut = serde_json::from_slice(bytes).ok()?;
-    let held = |mask: u32| (shortcut.carbon_modifiers & mask != 0).then_some(ModifierSide::Either);
-    let modifiers = HotkeyModifiers {
-        control: held(CONTROL),
-        option: held(OPTION),
-        shift: held(SHIFT),
-        command: held(COMMAND),
-        function: false,
-    };
-    let label: String = shortcut
-        .label
-        .chars()
-        .filter(|c| !matches!(c, '⌃' | '⌥' | '⇧' | '⌘'))
-        .collect();
-    (!modifiers.is_empty() && !label.is_empty()).then_some(HotkeyBinding {
-        modifiers,
-        key: Some(HotkeyKey {
-            code: shortcut.key_code,
-            label,
-        }),
-    })
 }
 
 #[cfg(target_os = "macos")]
@@ -1359,10 +1177,6 @@ pub fn hotkey_conflicts(
 pub struct RuntimeHotkeys {
     pub dictation: RuntimeHotkey,
     pub paste_last: Option<RuntimeHotkey>,
-    /// The capture shortcut, while captures are on (`cfg(hex_capture)`).
-    pub capture: Option<RuntimeHotkey>,
-    /// Labs › Annotate last 15 seconds shortcut (macOS 27+), while on and bound.
-    pub capture_replay: Option<RuntimeHotkey>,
     /// Dictate without processing, while it is bound.
     pub raw_dictation: Option<RuntimeHotkey>,
     /// Labs › Transform typed text (Linux), while it is on and bound.
@@ -1394,15 +1208,13 @@ pub struct RuntimeHotkeys {
 
 impl RuntimeHotkeys {
     /// The shortcuts [`Self::all`] lists by name, before the extra rows.
-    const NAMED: usize = 10;
+    const NAMED: usize = 8;
 
     /// Every shortcut Hex matches, for suppression and chord evidence.
     pub fn all(self) -> [Option<RuntimeHotkey>; Self::NAMED + MAX_EXTRA_DICTATION_SHORTCUTS] {
         let named: [_; Self::NAMED] = [
             Some(self.dictation),
             self.paste_last,
-            self.capture,
-            self.capture_replay,
             self.raw_dictation,
             self.typed_text,
             self.second_dictation,
@@ -1431,8 +1243,6 @@ impl Default for RuntimeHotkeys {
         Self {
             dictation: HotkeyBinding::default().runtime(),
             paste_last: Some(HotkeyBinding::paste_last_default().runtime()),
-            capture: None,
-            capture_replay: None,
             raw_dictation: None,
             typed_text: None,
             second_dictation: None,

@@ -51,8 +51,13 @@ mod tests {
 
     #[test]
     fn empty_image_is_distinct_from_invalid_data() {
-        let white =
-            crate::screenshots::save::encode(400, 200, &vec![255; 400 * 200 * 4], 2.0).unwrap();
+        let mut white = Vec::new();
+        let mut encoder = png::Encoder::new(&mut white, 400, 200);
+        encoder.set_color(png::ColorType::Rgba);
+        encoder.set_depth(png::BitDepth::Eight);
+        let mut writer = encoder.write_header().unwrap();
+        writer.write_image_data(&vec![255; 400 * 200 * 4]).unwrap();
+        writer.finish().unwrap();
         assert_eq!(recognize(&white).unwrap(), "");
         assert_eq!(recognize(b"not a PNG"), Err(Error::Vision));
     }

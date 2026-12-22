@@ -68,8 +68,6 @@ pub(super) fn handle_hotkey_action(
                 feedback::play_provisional_start();
             }
             worker.prepare_paste();
-            #[cfg(hex_capture)]
-            crate::screenshots::narration::started();
             events.dictation(DictationPhase::Started, "")?;
             emit_state(events, true, device)
         }
@@ -103,8 +101,6 @@ pub(super) fn handle_hotkey_action(
             worker.cancel_hotkey();
             context.cancel();
             feedback::retract_start();
-            #[cfg(hex_capture)]
-            crate::screenshots::narration::ended();
             if action == HotkeyAction::CancelShortcut {
                 feedback::play(Tone::Cancel);
             }
@@ -182,10 +178,6 @@ pub(super) fn finish_hotkey_dictation(
     }
     // A dictation over a screenshot lands its words there, never pasted; a
     // printing capture stops that shot's editor waiting instead.
-    #[cfg(hex_capture)]
-    let print = print
-        .inspect(|_| crate::screenshots::narration::ended())
-        .or_else(crate::screenshots::narration::claim);
     // A discarded or silent clip never reaches transcription, so its waiter
     // still hears from it.
     let unanswered = print.clone();
@@ -471,9 +463,6 @@ pub(super) fn paste_last(
     events: &mut EventLog,
 ) -> Result<ControlReply> {
     let reply = match worker.paste_last() {
-        #[cfg(hex_capture)]
-        Ok(()) => ControlReply::done("Pasting the latest item"),
-        #[cfg(not(hex_capture))]
         Ok(()) => ControlReply::done("Pasting the last dictation"),
         Err(error) => {
             feedback::play(Tone::Error);

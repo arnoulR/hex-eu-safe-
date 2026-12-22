@@ -193,15 +193,6 @@ fn entries(settings: &AppSettings) -> Vec<Entry> {
         "model switch",
         settings.active_model_switch_hotkey(),
     );
-    #[cfg(hex_capture)]
-    if settings.capture.enabled {
-        add(
-            "hex-annotate",
-            "Hex: annotate",
-            "annotate toggle",
-            Some(&settings.capture.hotkey),
-        );
-    }
     entries
 }
 

@@ -59,7 +59,7 @@ use crate::transcription::models::{
 };
 pub use crate::transcription::transcript::Heard;
 #[cfg(target_os = "macos")]
-pub use crate::transcription::transcript::{Transcript, TranscriptSegment};
+pub use crate::transcription::transcript::Transcript;
 
 /// Silence after a Unified English clip (400 ms at 16 kHz), so the model
 /// has the context to emit the final word and its closing punctuation

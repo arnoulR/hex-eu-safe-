@@ -15,8 +15,7 @@ commands through each OS's thin adapter (`linux/app`, `windows/rune`); macOS's
 host is `macos_rune::control`. A command the running Hex can't do on its OS
 answers `unsupported` at runtime (exit 1) instead of being missing from the
 CLI; `hex status --json` lists the OS's `capabilities`. Today that is
-`screenshot` outside macOS, `typed-text` outside Linux, and the local `model`
-tools on macOS.
+`typed-text` outside Linux and the local `model` tools on macOS.
 
 On Windows a terminal runs `hex` as `hex.com`, a console program that runs
 the app's `hex.exe` and waits for it, so commands print, return their exit
@@ -80,14 +79,6 @@ hex
 │   ├── list [--json]              every term and its "sounds like" spellings
 │   ├── add <term> [--sounds-like a,b]  add a term, or new spellings to an existing one
 │   └── remove <term>              any case
-├── annotate (alias capture)       Annotate
-│   ├── start|stop|cancel|replay|status  record a capture, end or discard it, save the last 15 s, or report
-│   ├── list [--limit N]           the newest captures in the captures folder
-│   ├── show <capture>             one capture's words, files, and where it went
-│   ├── send <capture> [--to <session>] [--always]  send it to an OpenCode session
-│   ├── route <capture>            what routing sees and decides; sends nothing
-│   └── inspect|zoom|frames|skill  Labs: read a capture for a coding agent (off by default)
-├── screenshot [--pick]           Labs (macOS): capture the display under the pointer using After capture actions; print the saved path or confirm capture if no file was exported. --pick opens the picker, where the timer can be armed for one shot
 ├── labs [on|off <feature>]       list Labs features or turn one on/off; edits settings.json
 │   └── link <feature>             macOS: print hex://labs/<feature>, the link that opens Hex's Labs page on that lab's group
 ├── check-for-updates              check for an update now
@@ -208,16 +199,14 @@ same.
 with `busy` while anything records or a shortcut gesture is in progress. The
 menu bar's Paste Last Dictation does nothing in that case.
 
-On a Mac, the same command immediately pastes the newest eligible dictation or
-Annotate capture. It does not open a picker or send the capture anywhere. Its
+On a Mac, the same command immediately pastes the newest eligible dictation. Its
 reply acknowledges queue admission, not receipt by the focused app.
 
 `typed-text` (Linux) runs the same job as Labs › Transform typed text's
 shortcut, for desktops without the shortcuts portal. It needs a listening Hex
 and the lab on (`disabled` when it is off), and refuses while Terminal paste
 shortcut is on (`disabled`), because its Ctrl+V would become Ctrl+Shift+V. It
-sends Ctrl+A and Ctrl+C, so it is not meant for terminals. While a capture
-records or finishes, it answers done but the listener drops the job.
+sends Ctrl+A and Ctrl+C, so it is not meant for terminals.
 
 `transcribe <file>` prints a recording's transcript to stdout with the
 selected dictation model, or the one `--model` names; `--language` picks a
@@ -353,66 +342,6 @@ and Windows and take the selected model unless one is named; macOS answers
 environment, so Hex passes each `HEX_*` variable to `open --env`. `start`
 takes them from the shell that runs it, `restart` from the running Hex. The
 values are never logged.
-
-`annotate` (or its old name `capture`) drives Annotate
-in every macOS, Linux, and Windows build; with `capture.enabled` off it refuses with
-`feature-off`. On Linux, `list`, `show`, `route`, and `send` run in the
-`hex` process itself and `start`, `stop`, and `cancel` are handed to the
-running Hex's listener, as is `status`. On Windows every `annotate` command
-goes to the running Hex. `capture stop` replies at once with the bundle
-path while the words and files are written in the background; `capture replay`
-(macOS 27+, Dev Lab `annotate-replay` on) exports the rolling 15 s
-`SCClipBufferingOutput` display buffer to `<bundle>/recording.mp4` and replies
-with the bundle path while keyframes, clipboard copy, and routing finish on the
-same queue (`unsupported` outside macOS 27+, `feature-off` while
-`labs.annotate_replay` is off); `capture status`
-lists bundles still writing and the last outcome (`last`: `bundle`, `stage`
-of `done`, `failed`, or `cancelled`, and for a written bundle `words`, `gaps`,
-`missing_transcript` (why it has no words), and `audio_stopped_at_ms` when Hex
-had to stop keeping its audio, a streamed capture past its 8 h disk guard or a
-failed audio write). A start or replay while two captures
-are still writing is refused with `busy`. Every action is idempotent.
-
-`<capture>` is a bundle name (`<id>.hexannotation` or `<id>.scrawl`, the extension
-optional), a path, or `latest` (newest readable completed package, not a paste receipt).
-`show` reads [both formats](hex-annotation.md) in place. `send` on legacy originals
-is refused rather than modifying them. `list`, `show`, and `route` read the captures
-folder without needing the listener; `send` needs Annotate on and a listening
-Hex. `send` with `--to` takes a session ID; for the newest capture it also
-takes a name its route lists, and it acts as the capsule's pick, so the
-capsule's Undo follows it. Without `--to` it goes where the capture's route
-(its rule, or its first guess) or its last send says. `--always`, for the
-newest capture only, also saves a rule sending its site or app there, as the
-capsule's ⇧⏎ does. Its reply says what became of it (`Sent to …`,
-`Queued for …` when OpenCode didn't answer, which Hex retries). `route` is
-what routing sees and decides (`--explain` is accepted); it makes no network
-call. An unknown capture is refused with `not-found`.
-
-`inspect`, `zoom`, `frames`, and `skill` are Labs › Agent tools for captures
-(`labs.annotate_agent_tools`, off by default; `hex labs on
-annotate-agent-tools`). They run in the `hex` process on every OS, with Hex
-closed: they only read the bundle and decode its video, never starting a
-capture, sending one, or writing a setting. `frames` extracts with `ffmpeg`
-from PATH when one is installed, as the engine's own `extract_frames_range`
-does. While the lab is off they refuse
-with that switch's name. `inspect [<capture>]` prints `summary.md`; `--marks`
-prints one line per mark (`#2 ✎② 0:09 circled · m2`), or `No marks`; `--json`
-prints `annotation.json` (or legacy `scrawl.json`) pretty, or with `--marks` the marks as a JSON array.
-`zoom [<capture>] (--at <M:SS|secs|phrase> | --mark <n|id> [--frame N])
-[--span secs] [--frames N] [--full] [--json]` writes a dense sheet of frames around
-that moment into `<bundle>/zoom/` and prints its path, `0:09.500 → 0:11.500,
-12 frames: #1 0:09.500, …`, and `Said: “…”` when anything was said over the
-window; for a mark it prints the mark's line first. `--frames 1` shows the moment itself
-(a mark's start) rather than the window's start. `frames [<capture>]
---from <M:SS|secs> --to <M:SS|secs> [--fps 4] [--json]` writes one PNG per frame into
-`<bundle>/zoom/range-*/`, clamped to the recording's length and at most 240
-frames a call, and prints each path. With `--json`, `zoom` prints one object
-(`path`, `from_ms`, `to_ms`, `cells` of `index`/`time_ms`/`time`, `said`, and
-`mark` as `inspect --marks --json` gives it or `null`) and `frames` prints
-`from_ms`, `to_ms`, `fps`, and `paths`; without it the text is unchanged. `skill` prints the
-[`hex-annotate`](../skills/hex-annotate/SKILL.md) skill this Hex ships: the
-same guide the Annotate pane's Agents section writes into a coding agent's
-folder while Labs › Install agent skill from Annotate is on.
 
 A CLI-started meeting is the same recording the menu bar starts: the menu-bar
 state, the recording capsule, and Stop & Transcribe all apply to it.
@@ -630,16 +559,16 @@ audio/wav`. The route answers each piece's transcript
 (`{"transcript": "…", "durationMs": …}`) or a code such as
 `model-not-ready`, `unsupported-audio`, `queue-full`, or `resource-exhausted`.
 
-## Wire format (version 6)
+## Wire format (version 7)
 
 Requests are flat objects tagged by `command` (kebab-case):
 
 ```json
-{"version": 6, "command": "meeting-record", "title": "Design sync"}
-{"version": 6, "command": "settings-set", "key": "sound_effects", "value": "off"}
-{"version": 6, "command": "dictation", "action": "start"}
-{"version": 6, "command": "dictation", "action": "start", "print": true}
-{"version": 6, "command": "dictation", "action": "stop", "print": true}
+{"version": 7, "command": "meeting-record", "title": "Design sync"}
+{"version": 7, "command": "settings-set", "key": "sound_effects", "value": "off"}
+{"version": 7, "command": "dictation", "action": "start"}
+{"version": 7, "command": "dictation", "action": "start", "print": true}
+{"version": 7, "command": "dictation", "action": "stop", "print": true}
 ```
 
 ```ts
@@ -653,13 +582,10 @@ meeting-retranscribe {id, language?} | meeting-retranscribe-cancel {id} | meetin
 meeting-import {path, title?, started_at_ms?}     path absolute; macOS
 settings-get {key?} | settings-set {key, value} | settings-apply {values}
 model-list | model-use {model, language?} | model-switch {model, language?} | model-install {model, language?} | model-cancel
-window-show {pane?} | window-hide | screenshot {action?}
+window-show {pane?} | window-hide
 onboarding-reset
 history-clear | check-for-updates | launch-at-login {enabled?}
 vocabulary-list | vocabulary-add {term, sounds_like} | vocabulary-remove {term}
-scrawl-capture {action}                          action: start | stop | cancel | status; Annotate
-scrawl-capture-list {limit?} | scrawl-capture-show {capture}
-scrawl-capture-send {capture, to?, always?} | scrawl-capture-route {capture}
 ```
 
 Optional fields may be left out. `hex start` and `hex logs` are local and have
@@ -670,31 +596,19 @@ it sends the WAV itself to `POST /transcriptions` (see Transport above).
 Replies are tagged by `status`:
 
 ```json
-{"version": 6, "status": "done", "message": "Recording “Design sync”; …", "changed": true,
+{"version": 7, "status": "done", "message": "Recording “Design sync”; …", "changed": true,
   "id": "1790000500000-1002"}
-{"version": 6, "status": "error", "code": "feature-off", "message": "Meetings are off; …"}
-{"version": 6, "status": "settings", "settings": [{"key": "sound_effects", "value": true,
+{"version": 7, "status": "error", "code": "feature-off", "message": "Meetings are off; …"}
+{"version": 7, "status": "settings", "settings": [{"key": "sound_effects", "value": true,
   "kind": "bool", "writable": true, "about": "Play recording and error tones"}]}
-{"version": 6, "status": "models", "models": [{"id": "parakeet_v3", "name": "…",
+{"version": 7, "status": "models", "models": [{"id": "parakeet_v3", "name": "…",
   "languages": ["en", "…"], "size": "…", "installed": true, "selected": true,
   "streams": true, "vocabulary": "bias", "supports_recognition_hints": false,
   "source": "hex", "supports_language_detection": true, "accepts_language_hint": false,
   "realtime": 33.0, "architecture": "parakeet"}]}
-{"version": 6, "status": "vocabulary", "entries": [{"term": "OpenCode",
+{"version": 7, "status": "vocabulary", "entries": [{"term": "OpenCode",
   "sounds_like": ["open code"]}, {"term": "Rune"}]}
-{"version": 6, "status": "scrawl-capture", "changed": true, "state": "idle",
-  "bundle": "…/captures/1792933491953.scrawl", "elapsed_ms": null,
-  "finishing": ["…/captures/1792933491953.scrawl"], "last": null}
-{"version": 6, "status": "scrawl-captures", "captures": [{"id": "1792933491953.scrawl",
-  "bundle": "…", "created_at_ms": 1792933491953, "duration_ms": 4000, "mode": "window",
-  "app": "Brave", "words": 12, "sent_to": {"session": "ses_…", "title": "Hex"},
-  "queued": false}]}
-{"version": 6, "status": "scrawl-capture-detail", "id": "…", "…": "the list's fields",
-  "window_title": "…", "transcript": "…", "note": null, "missing_transcript": null,
-  "marks": 2, "keyframes": 3, "video": "…/video.mp4", "audio": null,
-  "contact_sheet": "…/contact-sheet.jpg"}
-{"version": 6, "status": "scrawl-capture-route", "explanation": "Capture   …"}
-{"version": 6, "status": "transcript", "text": "Ship it."}
+{"version": 7, "status": "transcript", "text": "Ship it."}
 ```
 
 `done.changed` is `false` when the command found things already so ("Already
@@ -775,7 +689,7 @@ read-only              the key can't be set here (the message says where)
 invalid-value          the value doesn't parse or is out of range
 confirmation-required  clears history; pass --yes
 shortcut-in-use        another Hex shortcut already uses that binding
-not-found              no such capture (or no readable supported annotation manifest), no meeting with that id,
+not-found              no meeting with that id,
                        or no connected microphone for `dictation --mic`
 meeting-recording      deleting a meeting that is still recording
 meeting-mismatch       `meeting-stop` named an id, but another meeting (or one still
@@ -923,75 +837,6 @@ support this lab.
   another channel than the build's offers that channel's current release
   ("Switch to Stable 2.3.1" in the window); Hex installs it only once you
   confirm there. Versions are never compared.
-- Annotate exposes `capture.*` keys:
-  `capture.enabled`, `capture.hotkey` (default `option+shift+s`),
-  `capture.replay_hotkey` (reopen the last capture's capsule),
-  `capture.transcriber`, `capture.folder`, `capture.media_days`,
-  `capture.bundle_days`, `capture.routing`,
-  `capture.routing.agent_host` (`hex settings set capture.routing.agent_host <ssh-host>`
-  when OpenCode runs on another computer over SSH; `HEX_AGENT_HOST` overrides
-  at runtime), `capture.routing.agent_opencode` (`HEX_AGENT_OPENCODE`), and
-  `capture.show_overlays_in_recordings` (default off; on lets screen
-  recordings, Hex's captures included, show its overlays). Capture shortcuts
-  require a non-modifier key and must not collide with active dictation or
-  Paste Last bindings.
-- Screenshots exposes `screenshots.*` keys (stills on macOS; the grouped
-  options and new still behavior are dev-build features). In macOS dev
-  builds the defaults use `control+option+command` plus a number:
-  1 for `screenshots.hotkey` (Open capture toolbar), 2 for
-  `screenshots.area_hotkey`, 3 for `screenshots.text_hotkey` (OCR),
-  4 for `screenshots.window_hotkey`, 5 for `screenshots.screen_hotkey`,
-  and 6 for `screenshots.history_hotkey`. In stable builds
-  `screenshots.hotkey` defaults to `command+shift+4`.
-  Other settings include `screenshots.folder`, `screenshots.format` (`png` or
-  `jpeg`), `screenshots.jpeg_quality`, `screenshots.freeze_screen`,
-  `screenshots.timer_seconds` (0, 2, 3, 5, or 10),
-  `screenshots.window_wallpaper`, `screenshots.window_padding`,
-  `screenshots.window_shadow`, `screenshots.image_1x`,
-  `screenshots.toolbar_position` (`top` (default), `bottom`, `center`, or
-  `none`), `screenshots.cursor_info`, and `screenshots.hide_desktop_icons`.
-  The area, window, full-screen and text shortcuts bypass the toolbar
-  without changing its saved position.
-- Screenshots' still outputs are `screenshots.save_file` (on by default),
-  `screenshots.copy_file` (on by default), `screenshots.quick_access` (on by
-  default), and `screenshots.destination` (`none` (default), `markup`, or
-  `pin`); at least one action must stay usable.
-  `screenshots.confirm_delete` (off by default) asks before moving a
-  quick-access card's file to Trash. `screenshots.stack_corner`
-  places quick-access cards at `bottom_left` (default), `bottom_right`,
-  `top_left`, or `top_right`. Its opt-in private history is
-  `screenshots.history_enabled` (off by default) with
-  `screenshots.history_days` (`1`, `3`, `7` (default), or `30`); it keeps
-  stills only and never deletes saved exports. `screenshots.copy_only` (off
-  by default) copies a still as image bytes only without a file,
-  quick-access card, or history.
-- Labs › Screen recording (`labs.screen_recording`, macOS, Windows and Linux,
-  off by default; `hex labs on screen-recording`) is independent of
-  `labs.screenshots` and `capture.enabled`. Its shortcut is
-  `screenshots.record_hotkey`: `control+option+command+7` by default in
-  macOS dev builds, `command+shift+5` in stable macOS builds, unbound
-  by default on Windows and Linux, and `none` clears it. Start and stop
-  from the Lab card or that shortcut. Recordings save to
-  `screenshots.folder` (default `<Pictures>/Hex` on macOS, Windows and
-  Linux). `screenshots.record_microphone` is `none` (None) or `default`
-  (Same as dictation), plus an input device's name on macOS.
-- On macOS, recording's dev-build outputs are `screenshots.record_save_file`
-  (on by default), `screenshots.record_copy_file` (off by default),
-  `screenshots.record_quick_access` (on by default), and
-  `screenshots.record_open_editor` (off by default), with at least one
-  enabled; encoding choices stay `screenshots.scale_to_1x`,
-  `screenshots.max_resolution`, `screenshots.frame_rate` (`30` or `60`),
-  `screenshots.record_codec` (`h264` or `hevc`), `screenshots.quality`
-  (`high`, `medium`, or `low`), `screenshots.export_size`,
-  `screenshots.record_kind`, and `screenshots.record_system_audio`.
-- On Windows and Linux, `screenshots.record_save_file` (on by default) is
-  required and saves the MP4 to `screenshots.folder`;
-  `screenshots.record_copy_file` (off by default, dev builds only) copies
-  the saved movie to the clipboard after saving. Hex embeds Same as
-  dictation audio as AAC when available, otherwise writes a matching `.wav`
-  beside the MP4. Quick-access cards are not offered there, and
-  `screenshots.record_open_editor`, the encoding choices above, and
-  `screenshots.record_system_audio` are macOS-only.
 - `meetings.retention` is `day`, `week`, `month`, `forever`, or `none` (the
   default: meetings recorded since the default began are kept 7 days, and
   older ones stay until you choose). Hex moves meetings that ended longer

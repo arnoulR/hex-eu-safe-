@@ -368,7 +368,6 @@ pub(super) fn validate(
             | ShortcutRefusal::NeedsModifierForKey { .. } => tr("Add a modifier"),
             ShortcutRefusal::NeedsMouseShortcutsLab
             | ShortcutRefusal::NeedsMicrophoneKeyLab
-            | ShortcutRefusal::MicrophoneKeyOnScreenshot
             | ShortcutRefusal::NeedsSpecialKeysLab { alone: false, .. } => tr("Unsupported key"),
             ShortcutRefusal::InUse => tr("Already in use"),
         },
@@ -794,18 +793,6 @@ pub(super) fn desktop_commands(ui: &Ui, p: Paint) -> El {
             &["hex dictation toggle --raw"],
         ),
     ];
-    // Annotate's shortcut goes through the same portal, so it needs a command
-    // here too while the feature is on.
-    #[cfg(hex_capture)]
-    if ui.platform.scrawl.is_some() && ui.settings.capture.enabled {
-        rows.push(command_row(
-            p,
-            "annotate",
-            tr("Annotate"),
-            tr("Start and stop an annotation"),
-            &["hex annotate toggle"],
-        ));
-    }
     // GNOME without a shortcuts portal (GNOME 46 and older, #781): Hex writes
     // the commands into GNOME's own custom shortcuts.
     if on_gnome() {
@@ -823,7 +810,7 @@ fn gnome_shortcuts_row(ui: &Ui, p: Paint) -> El {
         )
     } else {
         tr(
-            "Adds dictation, paste last and Annotate to GNOME Settings › Keyboard › Custom Shortcuts with your shortcuts. GNOME runs them on the key press, so dictation toggles.",
+            "Adds dictation and paste last to GNOME Settings › Keyboard › Custom Shortcuts with your shortcuts. GNOME runs them on the key press, so dictation toggles.",
         )
     };
     let action = row_button(
@@ -1022,10 +1009,6 @@ pub(super) fn hotkey_key(target: ShortcutTarget) -> &'static str {
         #[cfg(any(target_os = "windows", target_os = "linux"))]
         ShortcutTarget::TerminalPaste => "terminal-paste-hotkey",
         ShortcutTarget::Cancel => "cancel-hotkey",
-        #[cfg(hex_capture)]
-        ShortcutTarget::Capture => "capture-hotkey",
-        #[cfg(all(hex_capture, target_os = "macos"))]
-        ShortcutTarget::CaptureReplay => "capture-replay-hotkey",
         ShortcutTarget::SecondDictation => "second-dictation-hotkey",
         ShortcutTarget::ModelSwitch => "model-switch-hotkey",
         #[cfg(target_os = "macos")]
@@ -1037,20 +1020,6 @@ pub(super) fn hotkey_key(target: ShortcutTarget) -> &'static str {
             .get(index)
             .copied()
             .unwrap_or("extra-dictation-hotkey"),
-        #[cfg(target_os = "macos")]
-        ShortcutTarget::Screenshot => "screenshot-hotkey",
-        #[cfg(target_os = "macos")]
-        ShortcutTarget::ScreenshotArea => "screenshot-area-hotkey",
-        #[cfg(target_os = "macos")]
-        ShortcutTarget::ScreenshotWindow => "screenshot-window-hotkey",
-        #[cfg(target_os = "macos")]
-        ShortcutTarget::ScreenshotScreen => "screenshot-screen-hotkey",
-        #[cfg(target_os = "macos")]
-        ShortcutTarget::ScreenshotHistory => "screenshot-history-hotkey",
-        #[cfg(any(target_os = "macos", hex_capture))]
-        ShortcutTarget::ScreenshotRecord => "screenshot-record-hotkey",
-        #[cfg(target_os = "macos")]
-        ShortcutTarget::ScreenshotText => "screenshot-text-hotkey",
     }
 }
 

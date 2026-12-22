@@ -159,13 +159,11 @@ impl HistoryStore {
 impl super::History {
     /// A clear (including an empty clear) or retention change invalidates
     /// a local inference result that has not yet reached the store.
-    #[cfg(hex_capture)]
     pub(crate) fn cancel_generation(&self) -> Option<u64> {
         let store = self.synced();
         (!store.retention.is_off()).then_some(store.cancel_generation)
     }
 
-    #[cfg(hex_capture)]
     pub(crate) fn keep_cancelled_words(
         &self,
         generation: u64,
@@ -218,5 +216,62 @@ impl super::History {
 
     pub(crate) fn recovered_output(&self) -> Option<LastDictation> {
         self.lock_store().recovered_paste(super::now_ms())
+    }
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod tests {
+    use super::Id;
+    use crate::history::{History, HistoryRetention, HistoryStore, now_ms};
+
+    #[test]
+    fn recovery_is_text_only_and_clear_or_retention_changes_reject_late_results() {
+        let root = std::env::temp_dir().join(format!("hex-recovery-fence-{}", std::process::id()));
+        std::fs::create_dir(&root).unwrap();
+        let history = History::new(HistoryStore::open(
+            root.join("history.json"),
+            HistoryRetention::Day,
+            now_ms(),
+        ));
+        let gen0 = history.cancel_generation().unwrap();
+        history.clear().unwrap();
+        assert!(
+            history
+                .keep_cancelled_words(gen0, "cleared".into(), 7)
+                .unwrap()
+                .is_none()
+        );
+        let epoch = history.cancel_generation().unwrap();
+        assert!(
+            history
+                .keep_cancelled_words(epoch, "  ".into(), 7)
+                .unwrap()
+                .is_none()
+        );
+        let id = history
+            .keep_cancelled_words(epoch, "local words".into(), 1000)
+            .unwrap()
+            .unwrap();
+        let key = Id::Retained(id);
+        assert_eq!(
+            history.resolve_paste(key, now_ms()).as_deref(),
+            Some("local words")
+        );
+        assert!(history.resolve_paste(key, now_ms() + 86_400_001).is_none());
+        assert!(history.saved_recording(id).is_none());
+        history.set_retention(HistoryRetention::Off).unwrap();
+        assert!(history.cancel_generation().is_none());
+        assert!(history.resolve_paste(key, now_ms()).is_none());
+        history.set_retention(HistoryRetention::Day).unwrap();
+        assert!(
+            history
+                .keep_cancelled_words(epoch, "too late".into(), 2)
+                .unwrap()
+                .is_none()
+        );
+        history.clear().unwrap();
+        assert!(history.resolve_paste(key, now_ms()).is_none());
+        drop(history);
+        std::fs::remove_dir_all(root).unwrap();
     }
 }

@@ -80,13 +80,10 @@ own Hex:
 - `HEX_DISABLE_UPDATES=1`: no update checks and no network.
 - `USERPROFILE` (Windows) and `HOME` locate `~/.config/hex`, so your
   `hex.config.ts` stays out of the copy.
-- Every folder Hex and Annotate derive from yours follows the copy's
+- Every folder Hex derives from yours follows the copy's
   environment on Windows too (`USERPROFILE`, `APPDATA`, `LOCALAPPDATA`;
   `app_paths` and `scrawl_router::user_dirs`), where `dirs` would ask the
-  shell for your own: Annotate's captures folder and its retention, Scrawl's
-  router folders and the Scrawl settings import, the meetings folder, and the
-  Hugging Face cache. Annotate stays on in the benches, as it is for users,
-  and works only inside the private home.
+  shell for your own: the meetings folder and the Hugging Face cache.
 - `HF_HUB_CACHE={home}/.cache/huggingface/hub`: the copy never finds models
   in your Hugging Face cache (on Windows that scan otherwise reads your real
   profile).

@@ -46,14 +46,6 @@ line_icon!(
     ]
 );
 line_icon!(
-    CAMERA,
-    "hex-row-camera",
-    [
-        "M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z",
-        "M15 13a3 3 0 1 1-6 0 3 3 0 0 1 6 0z",
-    ]
-);
-line_icon!(
     BLUETOOTH,
     "hex-row-bluetooth",
     ["m7 7 10 10-5 5V2l5 5L7 17"]
@@ -339,30 +331,4 @@ line_icon!(
         "m13.5 6.5 3 3",
     ]
 );
-line_icon!(
-    ARROW_TOOL,
-    "hex-row-arrow-tool",
-    ["M5 19 19 5", "M10 5h9v9"]
-);
-line_icon!(BOX_TOOL, "hex-row-box", ["M4 5h16v14H4z"]);
 line_icon!(TEXT_TOOL, "hex-row-text-tool", ["M5 5h14", "M12 5v15"]);
-pub(super) static REDACT_TOOL: Icon = Icon {
-    name: "hex-row-redact",
-    view: 24.0,
-    body: r#"<path d="M3 4h18v2H3zM2 9h20v6H2zM3 18h12v2H3z" fill="currentColor"/>"#,
-};
-line_icon!(
-    CROP_TOOL,
-    "hex-row-crop",
-    ["M7 2.5V17h14.5", "M2.5 7H17v14.5"]
-);
-line_icon!(
-    UNDO,
-    "hex-row-undo",
-    ["M9 14 4 9l5-5", "M4 9h10.5a5.5 5.5 0 0 1 0 11H11"]
-);
-line_icon!(
-    REDO,
-    "hex-row-redo",
-    ["m15 14 5-5-5-5", "M20 9H9.5a5.5 5.5 0 0 0 0 11H13"]
-);

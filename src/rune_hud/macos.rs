@@ -86,14 +86,6 @@ fn screen_metrics(screen: &NSScreen) -> hud_placement::Screen {
     }
 }
 
-/// Metrics for the display whose `NSScreenNumber` (`CGDirectDisplayID`) is `id`.
-pub(crate) fn screen_by_id(mtm: MainThreadMarker, id: u32) -> Option<hud_placement::Screen> {
-    NSScreen::screens(mtm)
-        .iter()
-        .find(|screen| screen_number(screen) == Some(id))
-        .map(|screen| screen_metrics(&screen))
-}
-
 /// The screen's `NSScreenNumber` (`CGDirectDisplayID`), the id Rune's
 /// `NativeDisplayId::MacOS` matches: winit reports a monitor's native id
 /// the same way (`CGDisplayGetDisplayIDFromUUID`), so a measured notch can

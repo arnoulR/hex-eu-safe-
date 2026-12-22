@@ -294,8 +294,6 @@ fn reveal(ui: &mut Ui, tx: &mut Tx, link: Link) -> bool {
                 // Clear both the local filter and its field before scrolling.
                 Pane::Shortcuts => ui.shortcuts = Default::default(),
                 Pane::Meetings => meetings::select_view(ui, meetings::View::Settings, tx),
-                #[cfg(hex_capture)]
-                Pane::Annotate => scrawl::select_view(ui, scrawl::View::Settings, tx),
                 _ => {}
             }
             tx.scroll_into_view(key);

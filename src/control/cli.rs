@@ -7,7 +7,6 @@
 //! heard no speech. Nothing here launches Hex except `start` and `restart`.
 
 use std::io::Write;
-pub(crate) mod annotate_read;
 mod completions;
 mod embedded;
 mod human;
@@ -126,15 +125,6 @@ pub enum ControlCli {
         #[command(flatten)]
         output: Output,
     },
-    /// Take a screenshot of the display under the pointer and print its
-    /// path (Labs › Screenshots, macOS).
-    Screenshot {
-        /// Open the area and window picker instead, as its shortcut does.
-        #[arg(long)]
-        pick: bool,
-        #[command(flatten)]
-        output: Output,
-    },
     /// Read and change any persisted setting, shortcuts included.
     Settings {
         #[command(subcommand)]
@@ -205,14 +195,6 @@ pub enum ControlCli {
     Experiments {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
-    },
-    /// Annotate: record your screen with drawing and narration in the
-    /// running Hex, then list and send what you recorded (`hex capture`
-    /// still works).
-    #[command(name = "annotate", alias = "capture")]
-    Annotate {
-        #[command(subcommand)]
-        command: CaptureCommand,
     },
     /// Print a shell completion script for `hex` (bash, zsh, fish, elvish,
     /// or PowerShell).
@@ -493,9 +475,6 @@ pub fn run(command: ControlCli, top_level: impl FnOnce() -> clap::Command) -> u8
             language,
             output,
         } => transcribe::run(file, model, language, output),
-        ControlCli::Screenshot { pick, output } => {
-            send(ControlCommand::Screenshot { pick }, output)
-        }
         ControlCli::Settings { command } => settings(command),
         ControlCli::Model { command } => match command {
             ModelCommand::List { output } => send(ControlCommand::ModelList, output),
@@ -574,7 +553,6 @@ pub fn run(command: ControlCli, top_level: impl FnOnce() -> clap::Command) -> u8
         }),
         ControlCli::Labs { command } => report(crate::labs::run(command.as_ref())),
         ControlCli::Experiments { .. } => report(crate::labs::run_retired_experiments()),
-        ControlCli::Annotate { command } => capture(command),
     }
 }
 
@@ -843,247 +821,6 @@ fn mcp(meetings_dir: Option<std::path::PathBuf>) -> color_eyre::Result<()> {
         None => crate::meeting::root()?,
     };
     crate::meeting::mcp::run(root)
-}
-
-/// `hex annotate` (alias `hex capture`).
-#[derive(Subcommand, Debug)]
-pub enum CaptureCommand {
-    /// Start recording a capture.
-    Start {
-        /// Linux: record this area instead of the screen, as X,Y,WIDTH,HEIGHT in pixels (on
-        /// X11; Wayland's portal records the screen).
-        #[cfg(target_os = "linux")]
-        #[arg(long, value_delimiter = ',', value_name = "X,Y,W,H")]
-        area: Option<Vec<f64>>,
-        #[command(flatten)]
-        output: Output,
-    },
-    /// End the capture and write it in the background.
-    Stop {
-        #[command(flatten)]
-        output: Output,
-    },
-    /// End the capture and discard it.
-    Cancel {
-        #[command(flatten)]
-        output: Output,
-    },
-    /// Stop the capture that records, else start one (for a key that fires
-    /// on the press only).
-    Toggle {
-        #[command(flatten)]
-        output: Output,
-    },
-    /// What records, what is being written, and the last capture.
-    Status {
-        #[command(flatten)]
-        output: Output,
-    },
-    /// Export the last 15 s from the rolling screen buffer into a capture
-    /// bundle (`labs.annotate_replay`, macOS 27+).
-    Replay {
-        #[command(flatten)]
-        output: Output,
-    },
-    /// The newest captures, newest first.
-    List {
-        /// How many to show (20 unless given).
-        #[arg(long)]
-        limit: Option<usize>,
-        #[command(flatten)]
-        output: Output,
-    },
-    /// One capture's words, files, and where it went.
-    Show {
-        /// A bundle name, path, or `latest`.
-        capture: String,
-        #[command(flatten)]
-        output: Output,
-    },
-    /// Send a capture to an OpenCode session.
-    Send {
-        /// A bundle name, path, or `latest`.
-        capture: String,
-        /// A session ID, or for the newest capture a session its route
-        /// lists by name. Without it, where its route or last send says.
-        #[arg(long)]
-        to: Option<String>,
-        /// Also save a rule that always sends this capture's site or app
-        /// there (the newest routed capture only).
-        #[arg(long)]
-        always: bool,
-        #[command(flatten)]
-        output: Output,
-    },
-    /// Turn the pen on or off while a recording runs (as the capsule's pen),
-    /// or start one that draws. Bind it in your desktop's keyboard shortcuts
-    /// when it has no shortcuts portal.
-    #[cfg(target_os = "linux")]
-    Draw {
-        #[command(flatten)]
-        output: Output,
-    },
-    /// Take back the newest send while it can be undone (as the capsule's
-    /// Undo).
-    Undo {
-        #[command(flatten)]
-        output: Output,
-    },
-    /// What routing sees for a capture or a page URL, and what it decides. Sends nothing.
-    Route {
-        /// A bundle name, path, or `latest`.
-        #[arg(required_unless_present = "url")]
-        capture: Option<String>,
-        /// Explain this page URL instead of a capture, without recording anything
-        /// (`http://myapp.localhost:1355/board`).
-        #[arg(long, value_name = "URL", conflicts_with = "capture")]
-        url: Option<String>,
-        /// Accepted for Scrawl's spelling; `route` only ever explains.
-        #[arg(long, hide = true)]
-        explain: bool,
-        #[command(flatten)]
-        output: Output,
-    },
-    /// Print a capture's summary, its marks, or its manifest, for a coding agent
-    /// (Labs › Agent tools for captures).
-    Inspect(annotate_read::Inspect),
-    /// A dense sheet of frames around a moment or a mark, for a coding agent
-    /// (Labs › Agent tools for captures).
-    Zoom(annotate_read::Zoom),
-    /// Extract frames across a time range, one PNG each, for a coding agent
-    /// (Labs › Agent tools for captures).
-    Frames(annotate_read::Frames),
-    /// Print the skill that teaches a coding agent to read captures
-    /// (Labs › Agent tools for captures).
-    Skill,
-}
-
-/// Runs `hex capture`: on macOS through the running Hex; on Linux the
-/// folder reads (`list`, `show`, `route`, `send`) run here, and the
-/// recording commands go to the running Hex's listener; on Windows every
-/// command goes to the running Hex. The agent reads (`inspect`, `zoom`,
-/// `frames`, and `skill`) run here, in the CLI process, on every OS. A build
-/// without the capture engine answers `unsupported`.
-pub fn capture(command: CaptureCommand) -> u8 {
-    use crate::control::{ControlCommand as C, ScrawlCaptureAction as A};
-    // The reads run here, on every OS: they only touch bundle files and the
-    // video decoder, so Hex needn't be running.
-    let (command, output) = match command {
-        CaptureCommand::Inspect(args) => return annotate_read::inspect(args),
-        CaptureCommand::Zoom(args) => return annotate_read::zoom(args),
-        CaptureCommand::Frames(args) => return annotate_read::frames(args),
-        CaptureCommand::Skill => return annotate_read::skill(),
-        #[cfg(target_os = "linux")]
-        CaptureCommand::Start {
-            area: Some(area),
-            output,
-        } => {
-            let [x, y, width, height] = area[..] else {
-                return print(
-                    ControlReply::error("invalid", "--area takes X,Y,WIDTH,HEIGHT"),
-                    output,
-                );
-            };
-            return print(
-                crate::linux::service::capture_area([x, y, width, height]),
-                output,
-            );
-        }
-        CaptureCommand::Start { output, .. } => (C::ScrawlCapture { action: A::Start }, output),
-        CaptureCommand::Stop { output } => (C::ScrawlCapture { action: A::Stop }, output),
-        CaptureCommand::Cancel { output } => (C::ScrawlCapture { action: A::Cancel }, output),
-        CaptureCommand::Toggle { output } => (C::ScrawlCapture { action: A::Toggle }, output),
-        CaptureCommand::Status { output } => (C::ScrawlCapture { action: A::Status }, output),
-        CaptureCommand::Replay { output } => (C::ScrawlCapture { action: A::Replay }, output),
-        CaptureCommand::List { limit, output } => (C::ScrawlCaptureList { limit }, output),
-        CaptureCommand::Show { capture, output } => (C::ScrawlCaptureShow { capture }, output),
-        CaptureCommand::Send {
-            capture,
-            to,
-            always,
-            output,
-        } => (
-            C::ScrawlCaptureSend {
-                capture,
-                to,
-                always,
-            },
-            output,
-        ),
-        CaptureCommand::Route {
-            capture,
-            url,
-            explain: _,
-            output,
-        } => match (capture, url) {
-            (Some(capture), _) => (C::ScrawlCaptureRoute { capture }, output),
-            (None, Some(url)) => return explain_route_url(&url, output),
-            (None, None) => {
-                return print(
-                    ControlReply::error("invalid", "route needs a capture or --url"),
-                    output,
-                );
-            }
-        },
-        CaptureCommand::Undo { output } => (C::ScrawlCaptureUndo, output),
-        #[cfg(target_os = "linux")]
-        CaptureCommand::Draw { output } => {
-            return print(crate::linux::service::capture_draw(), output);
-        }
-    };
-    #[cfg(not(hex_capture))]
-    {
-        let _ = command;
-        print(
-            ControlReply::error("unsupported", "Annotate isn't available on this OS yet"),
-            output,
-        )
-    }
-    #[cfg(all(hex_capture, any(target_os = "macos", target_os = "windows")))]
-    return send(command, output);
-    #[cfg(all(hex_capture, target_os = "linux"))]
-    {
-        let reply = match command {
-            C::ScrawlCaptureList { limit } => crate::capture_host::list_captures(limit),
-            C::ScrawlCaptureShow { capture } => crate::capture_host::show_capture(&capture),
-            // The running Hex's router sends, so its Undo can take it back.
-            C::ScrawlCaptureSend {
-                capture,
-                to,
-                always,
-            } => Ok(crate::linux::service::capture_send(capture, to, always)),
-            C::ScrawlCaptureUndo => Ok(crate::linux::service::capture_undo()),
-            C::ScrawlCaptureRoute { capture } => crate::capture_host::explain_capture(&capture),
-            C::ScrawlCapture { action } => Ok(crate::linux::service::capture(action)),
-            _ => unreachable!("only capture commands"),
-        };
-        print(reply.unwrap_or_else(ControlReply::from), output)
-    }
-}
-
-/// `hex annotate route --url`: the dry run runs here, on every OS, and never needs Hex
-/// running or a capture.
-fn explain_route_url(url: &str, output: Output) -> u8 {
-    match crate::capture_host::routing::explain_url(url) {
-        Ok(explanation) => {
-            if output.json {
-                let body = serde_json::json!({
-                    "version": CONTROL_VERSION,
-                    "urlRoute": explanation,
-                });
-                return match serde_json::to_string_pretty(&body) {
-                    Ok(json) => {
-                        println!("{json}");
-                        0
-                    }
-                    Err(error) => fail(&error.to_string()),
-                };
-            }
-            print!("{}", explanation.text());
-            0
-        }
-        Err(error) => print(ControlReply::error("invalid", format!("{error:#}")), output),
-    }
 }
 
 pub fn settings(command: SettingsCommand) -> u8 {

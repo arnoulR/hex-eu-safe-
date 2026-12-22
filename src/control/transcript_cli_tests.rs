@@ -425,7 +425,7 @@ fn retention_defaults_fails_closed_and_off_preserves_existing_entries() {
     fs::write(root.join("settings.json"), "{}").unwrap();
     assert_eq!(retention(&root).unwrap().0, HistoryRetention::Week);
     fs::write(root.join("settings.json"), r#"{"history_retention":"day"}"#).unwrap();
-    assert_eq!(retention(&root).unwrap(), (HistoryRetention::Day, 40));
+    assert_eq!(retention(&root).unwrap(), (HistoryRetention::Day, 60));
     fs::write(
         root.join("settings.json"),
         r#"{"history_retention":"day","typing_wpm":900}"#,
@@ -443,7 +443,7 @@ fn retention_defaults_fails_closed_and_off_preserves_existing_entries() {
         .unwrap();
         assert_eq!(
             retention(&root).unwrap(),
-            (HistoryRetention::Day, 40),
+            (HistoryRetention::Day, 60),
             "{bad}"
         );
     }

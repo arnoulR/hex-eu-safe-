@@ -45,12 +45,6 @@ static MEETINGS_ICON: Icon = Icon {
     view: 24.0,
     body: include_str!("../../assets/icons/meetings.svg"),
 };
-#[cfg(hex_capture)]
-pub(super) static SCRAWL_ICON: Icon = Icon {
-    name: "hex-scrawl",
-    view: 24.0,
-    body: include_str!("../../assets/icons/scrawl.svg"),
-};
 
 /// Every pane, in navigation order. Which ones show depends on the OS's
 /// [`platform::Capabilities`] and opt-ins ([`Pane::shown`]).
@@ -72,13 +66,6 @@ pub(super) enum Pane {
     History,
     /// Statistics: words, dictations, speed, apps, and hours.
     Statistics,
-    /// Annotate (Scrawl's captures inside Hex): past annotations (or captures
-    /// when Labs › Screenshots is on) and its settings, switched in the header.
-    #[cfg(hex_capture)]
-    Annotate,
-    /// An internal destination for the Screenshots tab of Capture.
-    #[cfg(all(target_os = "macos", hex_capture))]
-    Screenshots,
     /// The Hex Microphone's driver, tuning, and try-it demo (macOS, while
     /// its Labs toggle is on).
     VoiceFilter,
@@ -99,8 +86,6 @@ impl Pane {
         Pane::Meetings,
         Pane::History,
         Pane::Statistics,
-        #[cfg(hex_capture)]
-        Pane::Annotate,
         Pane::VoiceFilter,
         Pane::HudLab,
         Pane::Activity,
@@ -123,27 +108,11 @@ impl Pane {
             }
             // On from Labs (dev builds), or while its driver is installed.
             Pane::VoiceFilter => caps.fun && fun::running(ui),
-            #[cfg(hex_capture)]
-            Pane::Annotate => ui.platform.scrawl.is_some(),
-            // Only where dev's unified capture folds into Labs › Screenshots,
-            // saved on. It reads the Lab's saved switch rather than
-            // `capture.enabled`, and needs Scrawl like Annotate does.
-            #[cfg(all(target_os = "macos", hex_capture))]
-            Pane::Screenshots => {
-                ui.platform.scrawl.is_some()
-                    && crate::labs::Feature::UnifiedCapture.card_owner()
-                        == crate::labs::Feature::Screenshots
-                    && crate::labs::Feature::Screenshots.saved_on(&ui.settings)
-            }
             _ => true,
         }
     }
 
     pub(super) fn header_title(self, ui: &Ui) -> &'static str {
-        #[cfg(all(target_os = "macos", hex_capture))]
-        if matches!(self, Pane::Annotate | Pane::Screenshots) && Pane::Screenshots.shown(ui) {
-            return tr("Capture");
-        }
         let _ = ui;
         self.title()
     }
@@ -157,10 +126,6 @@ impl Pane {
             Pane::History => tr("History"),
             Pane::Statistics => tr("Statistics"),
             Pane::Meetings => tr("Meetings"),
-            #[cfg(hex_capture)]
-            Pane::Annotate => tr("Annotate"),
-            #[cfg(all(target_os = "macos", hex_capture))]
-            Pane::Screenshots => tr("Screenshots"),
             Pane::VoiceFilter => tr("Voice Filter"),
             Pane::HudLab => "HUD Lab",
             Pane::Activity => tr("Activity"),
@@ -179,10 +144,6 @@ impl Pane {
             Pane::History => "History",
             Pane::Statistics => "Statistics",
             Pane::Meetings => "Meetings",
-            #[cfg(hex_capture)]
-            Pane::Annotate => "Annotate",
-            #[cfg(all(target_os = "macos", hex_capture))]
-            Pane::Screenshots => "Screenshots",
             Pane::VoiceFilter => "Voice Filter",
             Pane::HudLab => "HUD Lab",
             Pane::Activity => "Activity",
@@ -199,10 +160,6 @@ impl Pane {
             Pane::History => "nav-history",
             Pane::Statistics => "nav-statistics",
             Pane::Meetings => "nav-meetings",
-            #[cfg(hex_capture)]
-            Pane::Annotate => "nav-annotate",
-            #[cfg(all(target_os = "macos", hex_capture))]
-            Pane::Screenshots => "nav-screenshots",
             Pane::VoiceFilter => "nav-voice-filter",
             Pane::HudLab => "nav-hud-lab",
             Pane::Activity => "nav-activity",
@@ -219,10 +176,6 @@ impl Pane {
             Pane::History => &HISTORY_ICON,
             Pane::Statistics => &icons::CHART,
             Pane::Meetings => &MEETINGS_ICON,
-            #[cfg(hex_capture)]
-            Pane::Annotate => &SCRAWL_ICON,
-            #[cfg(all(target_os = "macos", hex_capture))]
-            Pane::Screenshots => &icons::CAMERA,
             Pane::VoiceFilter => &VOICE_FILTER_ICON,
             Pane::HudLab => &HUD_LAB_ICON,
             Pane::Activity => &ACTIVITY_ICON,
@@ -431,22 +384,6 @@ pub(super) fn sidebar(ui: &Ui, p: Paint, cx: &Cx<Ui>) -> El {
 }
 
 fn pane_slot(ui: &Ui, p: Paint, pane: Pane) -> El {
-    #[cfg(all(target_os = "macos", hex_capture))]
-    if pane == Pane::Annotate && Pane::Screenshots.shown(ui) {
-        let selected = matches!(ui.pane, Pane::Annotate | Pane::Screenshots) && !ui.labs_open;
-        return nav_slot(
-            p,
-            "nav-capture",
-            &icons::CAMERA,
-            tr("Capture"),
-            selected,
-            move |ui, tx| {
-                if !selected {
-                    ui.select_pane(Pane::Annotate, tx);
-                }
-            },
-        );
-    }
     nav_slot(
         p,
         pane.key(),

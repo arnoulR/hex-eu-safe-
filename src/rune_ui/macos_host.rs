@@ -448,21 +448,6 @@ pub(super) fn validate_hotkey(
             | ShortcutTarget::ModelSwitch
             | ShortcutTarget::Meeting
             | ShortcutTarget::Cancel
-            | ShortcutTarget::Screenshot
-            | ShortcutTarget::ScreenshotArea
-            | ShortcutTarget::ScreenshotWindow
-            | ShortcutTarget::ScreenshotScreen
-            | ShortcutTarget::ScreenshotHistory
-            | ShortcutTarget::ScreenshotRecord
-            | ShortcutTarget::ScreenshotText
-    ) && binding.key.is_none()
-    {
-        return Err(tr("Add a key"));
-    }
-    #[cfg(hex_capture)]
-    if matches!(
-        target,
-        ShortcutTarget::Capture | ShortcutTarget::CaptureReplay
     ) && binding.key.is_none()
     {
         return Err(tr("Add a key"));
@@ -533,8 +518,6 @@ struct MacHost {
     resetting: [bool; 3],
     reset_tx: mpsc::Sender<PermissionKind>,
     reset_rx: Receiver<PermissionKind>,
-    #[cfg(hex_capture)]
-    scrawl: ScrawlHost,
 }
 
 impl MacHost {
@@ -559,8 +542,6 @@ impl MacHost {
             resetting: [false; 3],
             reset_tx,
             reset_rx,
-            #[cfg(hex_capture)]
-            scrawl: ScrawlHost::default(),
         };
         let _ = host.request_login(LoginItemRequest::Status);
         host
@@ -598,8 +579,6 @@ impl MacHost {
                 }
             }
             PermissionKind::ScreenRecording => {
-                #[cfg(hex_capture)]
-                crate::capture_host::invalidate_screen_access();
                 if !crate::meeting::screen_recording_permitted() {
                     let _ = crate::meeting::request_screen_recording();
                     crate::desktop::permission_guide::show(PermissionKind::ScreenRecording);
@@ -700,8 +679,8 @@ impl NativeHost for MacHost {
                 // Screen Recording may have been granted since the last
                 // refresh; the refresh below then shows Allowed, or Restart.
                 if kind != PermissionKind::ScreenRecording
-                    || crate::capture_host::screen_access()
-                        == crate::capture_host::ScreenAccess::Off
+                    || crate::desktop::screen_access::screen_access()
+                        == crate::desktop::screen_access::ScreenAccess::Off
                 {
                     self.note_permission_asked(kind);
                     if kind == PermissionKind::Accessibility {
@@ -790,8 +769,6 @@ impl NativeHost for MacHost {
             PlatformRequest::SaveDotScope(tuning) => {
                 tuning.save().map_err(|error| format!("{error:#}"))?;
             }
-            #[cfg(hex_capture)]
-            PlatformRequest::Scrawl(request) => self.scrawl.send(request),
         }
         // Show the result of an action at once, not on the next refresh.
         self.refresh_at = Instant::now();
@@ -847,10 +824,6 @@ impl NativeHost for MacHost {
         }
         let refresh = Instant::now() >= self.refresh_at;
         changed |= poll_voice_filter(state, refresh);
-        #[cfg(hex_capture)]
-        {
-            changed |= self.scrawl.poll(state, Instant::now() >= self.refresh_at);
-        }
         if Instant::now() < self.refresh_at {
             return changed;
         }
@@ -915,15 +888,7 @@ impl NativeHost for MacHost {
         // closes it. It is watched while it shows, like the pane's row.
         let screen_recording_guide =
             crate::desktop::permission_guide::active(PermissionKind::ScreenRecording);
-        let screen_access = if screen_recording_guide
-            || state
-                .permissions_shown
-                .contains(&PermissionKind::ScreenRecording)
-        {
-            crate::capture_host::screen_access_watched()
-        } else {
-            crate::capture_host::screen_access()
-        };
+        let screen_access = crate::desktop::screen_access::screen_access();
         if screen_recording_guide
             && crate::desktop::permission_guide::screen_recording_answered(screen_access)
         {
@@ -935,7 +900,7 @@ impl NativeHost for MacHost {
             PermissionKind::Accessibility => permissions.accessibility != PermissionState::Ready,
             PermissionKind::SystemAudio => !system_audio,
             PermissionKind::ScreenRecording => {
-                screen_access == crate::capture_host::ScreenAccess::Off
+                screen_access == crate::desktop::screen_access::ScreenAccess::Off
             }
         });
         changed |= state.permissions_asked.len() != asked_len;
@@ -955,7 +920,7 @@ impl NativeHost for MacHost {
             ),
             (PermissionKind::SystemAudio, !system_audio),
             (PermissionKind::ScreenRecording, {
-                screen_access == crate::capture_host::ScreenAccess::Off
+                screen_access == crate::desktop::screen_access::ScreenAccess::Off
             }),
         ] {
             let Some(slot) = stale_slot(kind) else {
@@ -1296,115 +1261,6 @@ fn choose_folder() -> crate::desktop::file_dialog::Pending {
     )
 }
 
-/// The Scrawl pane's OS work: Scrawl's own app and the captures folder.
-/// Its Screen Recording Allow opens the permission guide.
-#[cfg(hex_capture)]
-#[derive(Default)]
-struct ScrawlHost {
-    folder_choice: Option<crate::desktop::file_dialog::Pending>,
-    folder_error: Option<String>,
-}
-
-#[cfg(hex_capture)]
-impl ScrawlHost {
-    fn send(&mut self, request: super::platform::ScrawlRequest) {
-        use super::platform::ScrawlRequest;
-        match request {
-            // The pane opened or the window became key: read now.
-            ScrawlRequest::Refresh => crate::capture_host::invalidate_screen_access(),
-            ScrawlRequest::QuitScrawl => crate::capture_host::quit_scrawl(),
-            ScrawlRequest::RevealFolder => {
-                let folder = crate::app_settings::capture_settings().captures_dir();
-                match std::fs::create_dir_all(&folder) {
-                    Ok(()) => {
-                        crate::meeting::open_folder(&folder);
-                        self.folder_error = None;
-                    }
-                    Err(error) => self.folder_error = Some(error.to_string()),
-                }
-            }
-            ScrawlRequest::ChooseFolder => {
-                if self.folder_choice.is_none() {
-                    use crate::desktop::file_dialog::{Dialog, Target};
-                    self.folder_choice = Some(crate::desktop::file_dialog::open(
-                        Dialog {
-                            title: tr("Annotations folder").into(),
-                            target: Target::Folder,
-                            directory: Some(crate::app_settings::capture_settings().captures_dir()),
-                        },
-                        || crate::macos_rune::on_main_thread(|| {}),
-                    ));
-                }
-            }
-        }
-    }
-
-    /// The pane shows while the `capture` experiment is on; `refresh` also
-    /// rereads the permission and whether Scrawl runs.
-    fn poll(&mut self, state: &mut PlatformState, refresh: bool) -> bool {
-        let mut changed = state.scrawl.is_none();
-        let view = state.scrawl.get_or_insert_default();
-        if let Some(choice) = self.folder_choice.as_ref().and_then(|p| p.poll()) {
-            self.folder_choice = None;
-            match choice {
-                Ok(Some(folder)) => {
-                    self.folder_error = save_settings(|settings| {
-                        settings.capture.folder = Some(folder);
-                    })
-                    .err();
-                }
-                Ok(None) => {}
-                Err(error) => self.folder_error = Some(error),
-            }
-            changed = true;
-        }
-        changed |= update(&mut view.folder_error, self.folder_error.clone());
-        if !(refresh || changed) {
-            return changed;
-        }
-        // The row on screen follows the grant within seconds; without it an
-        // idle read stands, so no helper runs just because a window polls.
-        let screen = if state
-            .permissions_shown
-            .contains(&PermissionKind::ScreenRecording)
-        {
-            crate::capture_host::screen_access_watched()
-        } else {
-            crate::capture_host::screen_access()
-        };
-        let screen_recording = screen == crate::capture_host::ScreenAccess::Allowed;
-        let needs_restart = screen == crate::capture_host::ScreenAccess::NeedsRestart;
-        changed |= update(&mut view.screen_needs_restart, needs_restart);
-        let running = crate::capture_host::scrawl_running();
-        changed |= update(&mut view.screen_recording, screen_recording);
-        changed |= update(&mut view.scrawl_running, running);
-        if !running {
-            changed |= update(&mut view.quitting_scrawl, false);
-        }
-        changed
-    }
-}
-
-/// Saves one change to the settings; the runtime publishes it to the
-/// window.
-#[cfg(hex_capture)]
-pub(in crate::rune_ui) fn save_settings(
-    change: impl FnOnce(&mut crate::app_settings::AppSettings),
-) -> Result<(), String> {
-    let mut settings =
-        crate::app_settings::AppSettings::load().map_err(|error| format!("{error:#}"))?;
-    let base = settings.clone();
-    change(&mut settings);
-    base.update(&settings)
-        .map_err(|error| format!("{error:#}"))?;
-    if let Some(runtime) = crate::macos_rune::runtime() {
-        runtime
-            .send(Request::ReloadSettings)
-            .map_err(|error| format!("{error:#}"))?;
-    }
-    Ok(())
-}
-
 /// Saves the chosen meetings folder; the runtime publishes it to the window.
 fn save_meetings_folder(folder: PathBuf) -> Result<(), String> {
     let mut settings =
@@ -1492,34 +1348,6 @@ mod tests {
         );
         let chord = HotkeyBinding::paste_last_default();
         assert_eq!(validate_hotkey(ShortcutTarget::PasteLast, &chord), Ok(()));
-    }
-
-    #[test]
-    fn screenshot_shortcuts_need_a_key() {
-        let modifiers_only = HotkeyBinding {
-            modifiers: crate::app_settings::HotkeyModifiers::option_command(),
-            key: None,
-        };
-        for target in [
-            ShortcutTarget::Screenshot,
-            ShortcutTarget::ScreenshotArea,
-            ShortcutTarget::ScreenshotWindow,
-            ShortcutTarget::ScreenshotScreen,
-            ShortcutTarget::ScreenshotHistory,
-            ShortcutTarget::ScreenshotRecord,
-            ShortcutTarget::ScreenshotText,
-        ] {
-            assert_eq!(
-                validate_hotkey(target, &modifiers_only),
-                Err(tr("Add a key")),
-                "{target:?}"
-            );
-            assert_eq!(
-                validate_hotkey(target, &HotkeyBinding::screenshot_default()),
-                Ok(()),
-                "{target:?}"
-            );
-        }
     }
 
     const LEFT_OPTION: u64 = 0x0008_0020;

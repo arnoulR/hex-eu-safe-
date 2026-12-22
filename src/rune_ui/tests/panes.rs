@@ -2671,16 +2671,6 @@ fn visible_untrusted_permission_rows_are_reported_for_legacy_cleanup() {
         rt.state.platform.permissions_shown,
         [PermissionKind::SystemAudio]
     );
-
-    #[cfg(hex_capture)]
-    {
-        let mut rt = runtime("mac-scrawl-permission", true, PANE_SIZE);
-        refresh(&mut rt);
-        assert_eq!(
-            rt.state.platform.permissions_shown,
-            [PermissionKind::ScreenRecording]
-        );
-    }
 }
 
 /// The macOS and Windows surfaces in both appearances.
@@ -2992,12 +2982,7 @@ fn labs_lists_every_toggle_off_by_default() {
         rt.find("nav-meetings").is_some(),
         "Meetings left the sidebar"
     );
-    for hidden in [
-        "nav-annotate",
-        "nav-voice-filter",
-        "nav-hud-lab",
-        "nav-activity",
-    ] {
+    for hidden in ["nav-voice-filter", "nav-hud-lab", "nav-activity"] {
         assert!(rt.find(hidden).is_none(), "the sidebar showed {hidden}");
     }
     open_labs(&mut rt);
@@ -3019,7 +3004,7 @@ fn labs_lists_every_toggle_off_by_default() {
     let settings = &rt.state.settings;
     for (row, on) in [
         ("lab-voice-filter", settings.experimental.hex_microphone),
-        ("lab-live-text", settings.labs.live_text),
+        ("lab-faster-live-text", settings.labs.faster_live_text),
         ("lab-meeting-shortcut", settings.labs.meeting_shortcut),
         ("lab-vocabulary-files", settings.labs.vocabulary_files),
         ("lab-cursor-context", settings.labs.cursor_context),
@@ -3035,8 +3020,8 @@ fn labs_lists_every_toggle_off_by_default() {
     }
     assert!(rt.find("lab-terminal-paste").is_none(), "Windows only");
 
-    tap_lab(&mut rt, "lab-live-text");
-    assert!(rt.state.settings.labs.live_text);
+    tap_lab(&mut rt, "lab-faster-live-text");
+    assert!(rt.state.settings.labs.faster_live_text);
     tap_lab(&mut rt, "lab-vocabulary-files");
     assert!(rt.state.settings.labs.vocabulary_files);
     tap_lab(&mut rt, "lab-cursor-context");
@@ -3650,7 +3635,7 @@ fn the_main_window_paints_the_forced_appearance_not_the_os() {
 #[test]
 fn the_labs_store_filters_by_tab_chip_and_search() {
     let mut rt = runtime("mac-labs-on", true, (980.0, 2000.0));
-    assert!(rt.find("lab-card-live-text").is_some());
+    assert!(rt.find("lab-card-faster-live-text").is_some());
     assert!(
         rt.find("lab-card-vocabulary-biasing").is_none(),
         "Turned on lists only what's on"
@@ -3664,21 +3649,21 @@ fn the_labs_store_filters_by_tab_chip_and_search() {
     tap(&mut rt, "chip-shortcuts");
     assert!(rt.find("featured").is_none());
     assert!(rt.find("lab-card-mouse-shortcuts").is_some());
-    assert!(rt.find("lab-card-live-text").is_none());
+    assert!(rt.find("lab-card-faster-live-text").is_none());
     tap(&mut rt, "chip-all");
     rt.update(|ui, _| ui.lab_store.search = rune::TextEdit::new("no such words".to_string()));
     settle(&mut rt);
     assert!(rt.find("empty-copy").is_some());
-    assert!(rt.find("lab-card-live-text").is_none());
+    assert!(rt.find("lab-card-faster-live-text").is_none());
 }
 
 #[test]
 fn the_labs_search_clear_button_empties_the_field_and_brings_every_card_back() {
     let mut rt = runtime("mac-labs", true, (980.0, 4000.0));
     unfold_labs(&mut rt);
-    rt.update(|ui, _| ui.lab_store.search = rune::TextEdit::new("live text".to_string()));
+    rt.update(|ui, _| ui.lab_store.search = rune::TextEdit::new("faster live text".to_string()));
     settle(&mut rt);
-    assert!(rt.find("lab-card-live-text").is_some());
+    assert!(rt.find("lab-card-faster-live-text").is_some());
     assert!(
         rt.find("lab-card-mouse-shortcuts").is_none(),
         "the search filters"
@@ -3705,7 +3690,6 @@ fn filtering_labs_keeps_the_full_reading_width() {
         "chip-output",
         "chip-history",
         "chip-meetings",
-        "chip-annotate",
         "chip-shortcuts",
         "chip-models",
     ];
@@ -3779,8 +3763,8 @@ fn new_in_labs_isnt_repeated_in_the_groups() {
 fn labs_groups_fold_and_remember_it() {
     let mut rt = runtime("mac-labs", true, (980.0, 4000.0));
     assert!(
-        rt.find("lab-card-live-text").is_some(),
-        "Dictation holds Live text, on"
+        rt.find("lab-card-faster-live-text").is_some(),
+        "Dictation holds Faster live text, on"
     );
     assert!(
         rt.find("lab-card-unload-idle").is_none(),
@@ -3790,17 +3774,17 @@ fn labs_groups_fold_and_remember_it() {
     assert!(rt.find("lab-card-unload-idle").is_some());
     assert_eq!(rt.state.settings.labs.groups.get("models"), Some(&true));
     tap(&mut rt, "group-dictation");
-    assert!(rt.find("lab-card-live-text").is_none());
+    assert!(rt.find("lab-card-faster-live-text").is_none());
     assert_eq!(rt.state.settings.labs.groups.get("dictation"), Some(&false));
     tap(&mut rt, "nav-general");
     tap(&mut rt, "nav-labs");
     assert!(rt.find("lab-card-unload-idle").is_some(), "remembered");
-    assert!(rt.find("lab-card-live-text").is_none(), "remembered");
+    assert!(rt.find("lab-card-faster-live-text").is_none(), "remembered");
 
-    rt.update(|ui, _| ui.lab_store.search = rune::TextEdit::new("live text".to_string()));
+    rt.update(|ui, _| ui.lab_store.search = rune::TextEdit::new("faster live text".to_string()));
     settle(&mut rt);
     assert!(
-        rt.find("lab-card-live-text").is_some(),
+        rt.find("lab-card-faster-live-text").is_some(),
         "a search shows folded matches"
     );
     assert!(
@@ -3818,161 +3802,6 @@ fn labs_groups_fold_and_remember_it() {
         "turning off a group's last lab leaves it open"
     );
     assert_eq!(rt.state.settings.labs.groups.get("models"), Some(&true));
-}
-
-/// Labs › Screenshots' saves folder: the row's label is the folder, a picked
-/// one is saved and shown, a cancel changes nothing, a chooser that
-/// couldn't open says why, and the last failed save names the folder it
-/// failed into (not the one chosen since) until another pick clears it. The
-/// dialog itself never opens here: a test would wait on a real panel.
-#[cfg(all(target_os = "macos", hex_capture))]
-#[test]
-fn a_chosen_screenshots_folder_is_saved_and_says_why_a_chooser_failed() {
-    use crate::rune_ui::labs::screenshots::apply_chosen_folder;
-
-    // The last-save error is one process-wide static: only this test writes
-    // it, and it starts and ends clean so a test running beside it never
-    // inherits a note.
-    crate::screenshots::clear_save_error();
-
-    // Stable keeps the folder controls inline on the Lab card.
-    let _stable = crate::dev_build::pretend_stable();
-    let mut rt = runtime("mac-labs-screenshots", true, (980.0, 4000.0));
-    assert_eq!(rt.state.settings.screenshots.folder, None);
-    let shown = element(&rt, "choose-screenshot-folder")
-        .label
-        .unwrap_or_default();
-    assert_eq!(
-        shown, "~/Pictures/Hex",
-        "the default folder is ~/Pictures/Hex, never Desktop"
-    );
-    let open_node = crate::rune_ui::accessibility_tests::node(&rt, "open-screenshot-folder");
-    assert_eq!(open_node["role"], "button");
-    assert_eq!(open_node["name"], "Open folder");
-    let card = element(&rt, "lab-card-screenshots").rect;
-    let chooser_rect = element(&rt, "choose-screenshot-folder").rect;
-    let open_rect = element(&rt, "open-screenshot-folder").rect;
-    assert_eq!(
-        chooser_rect[1], open_rect[1],
-        "Open folder sits beside the folder picker on one line"
-    );
-    assert!(chooser_rect[0] + chooser_rect[2] <= open_rect[0]);
-    assert!(open_rect[0] + open_rect[2] <= card[0] + card[2]);
-
-    let home = crate::app_paths::home_dir().expect("a home folder");
-    let picked = home.join("Pictures/Hex Shots");
-    rt.update(|ui, _| {
-        assert!(apply_chosen_folder(ui, Ok(Some(picked.clone()))));
-    });
-    settle(&mut rt);
-    assert_eq!(rt.state.settings.screenshots.folder, Some(picked.clone()));
-    assert_eq!(
-        element(&rt, "choose-screenshot-folder").label.as_deref(),
-        Some("~/Pictures/Hex Shots"),
-        "the card shows the folder it saves to, home-shortened"
-    );
-    assert!(rt.find("screenshot-folder-error").is_none());
-
-    rt.update(|ui, _| {
-        assert!(
-            !apply_chosen_folder(ui, Ok(None)),
-            "a cancel changes nothing"
-        );
-    });
-    settle(&mut rt);
-    assert_eq!(rt.state.settings.screenshots.folder, Some(picked.clone()));
-
-    // A save that failed into an older folder names that folder, not the
-    // setting that has moved on since. `settle` runs the window's poll, so
-    // the note has to come from the poll reporting the change.
-    let stale = home.join("Old Shots");
-    crate::screenshots::record_save_error(&stale, &anyhow::anyhow!("Permission denied"));
-    settle(&mut rt);
-    let shown = texts(&rt).join("\n");
-    assert!(rt.find("screenshot-save-error").is_some(), "{shown}");
-    assert!(shown.contains("~/Old Shots"), "{shown}");
-    assert!(
-        !shown.contains("~/Pictures/Hex Shots: "),
-        "the note names the folder that failed: {shown}"
-    );
-
-    // A pick that saves clears the note, and its own poll reports that.
-    let other = home.join("Pictures/Hex Shots 2");
-    rt.update(|ui, _| {
-        assert!(apply_chosen_folder(ui, Ok(Some(other.clone()))));
-    });
-    settle(&mut rt);
-    assert_eq!(rt.state.settings.screenshots.folder, Some(other.clone()));
-    assert!(
-        rt.find("screenshot-save-error").is_none(),
-        "a pick clears it"
-    );
-
-    rt.update(|ui, _| {
-        assert!(apply_chosen_folder(
-            ui,
-            Err("no file chooser portal".into())
-        ));
-    });
-    settle(&mut rt);
-    assert!(rt.find("screenshot-folder-error").is_some());
-    assert_eq!(
-        rt.state.settings.screenshots.folder,
-        Some(other),
-        "a failed chooser leaves the folder alone"
-    );
-
-    crate::screenshots::clear_save_error();
-}
-
-#[cfg(all(target_os = "macos", hex_capture))]
-#[test]
-fn open_screenshots_folder_creates_missing_folder_and_reports_errors() {
-    use crate::rune_ui::labs::screenshots::apply_chosen_folder;
-
-    let root = std::env::temp_dir().join(format!(
-        "hex-open-screenshots-folder-{}",
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&root);
-    let target = root.join("Pictures").join("Hex");
-
-    // Stable keeps the folder controls inline on the Lab card.
-    let _stable = crate::dev_build::pretend_stable();
-    let mut rt = runtime("mac-labs-screenshots", true, (860.0, 4000.0));
-    let card = element(&rt, "lab-card-screenshots").rect;
-    let open_rect = element(&rt, "open-screenshot-folder").rect;
-    assert!(
-        open_rect[0] + open_rect[2] <= card[0] + card[2],
-        "Open folder stays inside the card at the 860 px minimum window width: {open_rect:?} vs {card:?}"
-    );
-
-    rt.update(|ui, _| {
-        assert!(apply_chosen_folder(ui, Ok(Some(target.clone()))));
-    });
-    settle(&mut rt);
-    assert!(!target.exists());
-
-    tap(&mut rt, "open-screenshot-folder");
-    assert!(
-        target.is_dir(),
-        "Open folder creates the directory on demand"
-    );
-    assert_eq!(rt.state.screenshot_folder.opened, Some(target.clone()));
-    assert!(rt.find("screenshot-folder-error").is_none());
-
-    // A file blocking the path surfaces the error note on the card.
-    let blocked = root.join("blocked");
-    std::fs::write(&blocked, b"file").unwrap();
-    let impossible = blocked.join("Hex");
-    rt.update(|ui, _| {
-        assert!(apply_chosen_folder(ui, Ok(Some(impossible))));
-    });
-    settle(&mut rt);
-    tap(&mut rt, "open-screenshot-folder");
-    assert!(rt.find("screenshot-folder-error").is_some());
-
-    let _ = std::fs::remove_dir_all(&root);
 }
 
 /// Each OS shows only its labs. Discover gives featured cards their own
@@ -4011,17 +3840,6 @@ fn labs_groups_follow_each_os() {
             assert!(!grouped.contains(id), "{scene}: {id} appears twice");
         }
         let shown = |id: &str| grouped.iter().chain(&featured).any(|card| card == id);
-        assert_eq!(
-            shown(crate::labs::Feature::ScreenRecording.name()),
-            cfg!(hex_capture),
-            "{scene}: screen recording follows the capture build"
-        );
-        if scene != "mac-labs" {
-            assert!(
-                !shown(crate::labs::Feature::Screenshots.name()),
-                "{scene}: stills remain macOS-only"
-            );
-        }
         for id in shows {
             assert!(shown(id), "{scene} shows {id}");
         }
@@ -4030,9 +3848,7 @@ fn labs_groups_follow_each_os() {
         }
         for group in crate::labs::Group::ALL {
             let any = grouped.iter().any(|id| {
-                crate::labs::Feature::from_name(id)
-                    .map_or(crate::labs::Group::Annotate, |feature| feature.group())
-                    == group
+                crate::labs::Feature::from_name(id).map(|feature| feature.group()) == Some(group)
             });
             assert_eq!(
                 rt.find(&format!("group-{}", group.id())).is_some(),
@@ -4040,15 +3856,6 @@ fn labs_groups_follow_each_os() {
                 "{scene}: {} shows only with a lab",
                 group.id()
             );
-        }
-        // Filtering returns even a featured-only lab to its own group.
-        #[cfg(hex_capture)]
-        {
-            rt.update(|ui, _| ui.lab_store.group = Some(crate::labs::Group::Annotate));
-            settle(&mut rt);
-            assert!(rt.find("group-annotate").is_some(), "{scene}");
-            assert!(rt.find("lab-card-screen-recording").is_some(), "{scene}");
-            assert!(cards(&rt, "lab-featured-").is_empty(), "{scene}");
         }
     }
     let rt = runtime("windows-labs", true, (980.0, 4000.0));
@@ -4514,7 +4321,7 @@ fn a_stable_build_has_no_dev_only_labs() {
     refresh(&mut rt);
     open_labs(&mut rt);
     unfold_labs(&mut rt);
-    assert!(rt.find("lab-live-text").is_some());
+    assert!(rt.find("lab-faster-live-text").is_some());
     assert!(rt.find("lab-voice-remote").is_none());
     assert!(rt.find("lab-voice-filter").is_none());
     assert!(rt.find("lab-translate").is_none());
@@ -4661,45 +4468,4 @@ fn a_finger_pans_the_transcript_and_taps_the_sidebar() {
     rt.touch(2, Ended, x, y, 1.05);
     settle(&mut rt);
     assert!(rt.find("lede").is_some(), "the tap opened Labs");
-}
-
-#[cfg(hex_capture)]
-#[test]
-fn routing_rules_modal_fits_and_scrolls_in_short_window() {
-    let win_h = 620.0;
-    let mut rt = runtime("mac-routing-rules", true, (980.0, win_h));
-    rt.state.settings.capture.routing.update(|config| {
-        config.sites.clear();
-        config.terminals.clear();
-        config.apps.clear();
-        for i in 0..20 {
-            config
-                .sites
-                .insert(format!("site-{i:02}.example.com"), "ses_acme".into());
-        }
-    });
-    refresh(&mut rt);
-
-    let (dialog, _) = rt.presented("routing-sheet").expect("the dialog");
-    assert!(
-        dialog[1] >= 0.0 && dialog[1] + dialog[3] <= win_h,
-        "dialog fits inside the window: {dialog:?}"
-    );
-    let title = element(&rt, "routing-sheet/title").rect;
-    let done = element(&rt, "close-routing").rect;
-    assert!(
-        title[1] >= 0.0 && title[1] + title[3] <= win_h,
-        "title stays visible: {title:?}"
-    );
-    assert!(
-        done[1] >= 0.0 && done[1] + done[3] <= dialog[1] + dialog[3],
-        "Done footer stays inside dialog: {done:?} in {dialog:?}"
-    );
-    scroll_into_view(&mut rt, "rule19", "routing-rules-body");
-    let vp = element(&rt, "routing-rules-body").rect;
-    let last = element(&rt, "rule19").rect;
-    assert!(
-        last[1] >= vp[1] && last[1] + last[3] <= vp[1] + vp[3],
-        "rule19 scrolled into view: {last:?} in {vp:?}"
-    );
 }

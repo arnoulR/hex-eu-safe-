@@ -181,19 +181,7 @@ pub(super) fn reads_held(code: u16, down: impl Fn(u32, u16) -> bool) -> bool {
             || down(HID_SYSTEM_STATE, code))
 }
 
-/// What the observation tap adds in builds with captures, while the
-/// `capture` experiment is on: the pointer moving and scrolling. Clicks and
-/// drags already reach one of the session taps (`tap_masks`). The callback drops
-/// them at once unless a capture records (`capture_host::wants_input`); they
-/// never reach the listener.
-#[cfg(hex_capture)]
-pub(super) const CAPTURE_POINTER_MASK: u64 =
-    (1_u64 << EVENT_MOUSE_MOVED) | (1_u64 << EVENT_SCROLL_WHEEL);
-
 pub(super) fn observation_mask() -> u64 {
-    #[cfg(hex_capture)]
-    return OBSERVATION_MASK | CAPTURE_POINTER_MASK;
-    #[cfg(not(hex_capture))]
     OBSERVATION_MASK
 }
 

@@ -116,6 +116,7 @@ pub struct AudioSuppressor {
 
 impl AudioSuppressor {
     /// "While dictating" for a capture, which does not prevent idle sleep.
+    #[cfg(test)]
     pub fn new(mode: WhileDictating) -> Self {
         Self::for_hold(Hold::capture(mode))
     }

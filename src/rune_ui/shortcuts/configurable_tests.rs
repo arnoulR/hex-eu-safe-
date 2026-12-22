@@ -108,17 +108,14 @@ fn preview_rows_follow_the_live_dictation_trigger_mode() {
 }
 
 #[test]
-fn paste_last_has_tap_and_hold_only_on_mac() {
+fn paste_last_shows_its_shortcut_on_every_os() {
     let mut settings = keyed_settings();
     settings.paste_last_hotkey = Some(binding("v"));
 
     let rows = catalogue(&mac(settings.clone()));
     let paste = get(&rows, "Paste last dictation");
-    let browse = get(&rows, "Browse recent dictations");
-    assert_eq!(paste.gesture, "Tap");
-    assert_eq!(browse.gesture, "Hold");
+    assert_eq!(paste.gesture, "");
     assert_eq!(paste.keys, binding("v").keycaps());
-    assert_eq!(browse.keys, binding("v").keycaps());
 
     let linux = ui_for(
         Capabilities::LINUX,
@@ -129,33 +126,10 @@ fn paste_last_has_tap_and_hold_only_on_mac() {
     let paste = get(&rows, "Paste last dictation");
     assert_eq!(paste.gesture, "");
     assert_eq!(paste.keys, binding("v").keycaps());
-    assert!(find(&rows, "Browse recent dictations").is_none());
 
     settings.paste_last_hotkey = None;
     let rows = catalogue(&mac(settings));
     assert!(get(&rows, "Paste last dictation").keys.is_empty());
-    assert!(get(&rows, "Browse recent dictations").keys.is_empty());
-}
-
-#[test]
-fn annotate_rows_follow_tap_hold_and_gate_on_enabled() {
-    #[cfg(hex_capture)]
-    {
-        let mut settings = keyed_settings();
-        settings.capture.hotkey = binding("s");
-        let rows = catalogue(&mac(settings.clone()));
-        let start = get(&rows, "Start or finish an annotation");
-        let draw = get(&rows, "Draw while recording");
-        assert_eq!(start.gesture, "Tap");
-        assert_eq!(draw.gesture, "Hold");
-        assert_eq!(start.keys, binding("s").keycaps());
-        assert_eq!(draw.keys, binding("s").keycaps());
-
-        settings.capture.enabled = false;
-        let rows = catalogue(&mac(settings));
-        assert!(find(&rows, "Start or finish an annotation").is_none());
-        assert!(find(&rows, "Draw while recording").is_none());
-    }
 }
 
 #[test]
@@ -319,26 +293,6 @@ fn translate_and_replay_follow_their_availability() {
         settings,
     ));
     assert!(find(&rows, "Translate").is_none());
-
-    #[cfg(hex_capture)]
-    {
-        let mut settings = keyed_settings();
-        settings.labs.annotate_replay = true;
-        settings.capture.enabled = true;
-        settings.capture.replay_hotkey = Some(binding("r"));
-        let rows = catalogue(&mac(settings.clone()));
-        let replay_available =
-            Feature::AnnotateReplay.on_this_os() && Feature::AnnotateReplay.shipped();
-        if replay_available {
-            let replay = get(&rows, "Replay last 15 s");
-            assert_eq!(replay.keys, binding("r").keycaps());
-        } else {
-            assert!(find(&rows, "Replay last 15 s").is_none());
-        }
-        settings.capture.enabled = false;
-        let rows = catalogue(&mac(settings));
-        assert!(find(&rows, "Replay last 15 s").is_none());
-    }
 }
 
 #[test]
@@ -386,100 +340,6 @@ fn extras_and_caps_lock_are_mac_only_and_numbered() {
         rows.iter()
             .all(|entry| !entry.id.starts_with("shortcuts-extra-dictation-"))
     );
-}
-
-#[test]
-fn screenshots_and_recording_follow_platform_labs_and_save_file() {
-    let mut settings = keyed_settings();
-    settings.labs.screenshots = true;
-    settings.labs.screen_recording = true;
-    settings.screenshots.area_hotkey = Some(binding("2"));
-    settings.screenshots.window_hotkey = Some(binding("4"));
-    settings.screenshots.screen_hotkey = Some(binding("5"));
-    settings.screenshots.history_hotkey = Some(binding("6"));
-    settings.screenshots.text_hotkey = None;
-    settings.screenshots.record_hotkey = Some(binding("7"));
-
-    let rows = catalogue(&mac(settings.clone()));
-    assert_eq!(
-        get(&rows, "Open capture toolbar").keys,
-        settings.screenshots.hotkey.keycaps()
-    );
-    assert_eq!(get(&rows, "Capture area").keys, binding("2").keycaps());
-    assert_eq!(get(&rows, "Capture window").keys, binding("4").keycaps());
-    assert_eq!(
-        get(&rows, "Capture full screen").keys,
-        binding("5").keycaps()
-    );
-    assert_eq!(
-        get(&rows, "Show screenshot history").keys,
-        binding("6").keycaps()
-    );
-    assert!(get(&rows, "Copy text").keys.is_empty());
-    assert_eq!(get(&rows, "Record screen").keys, binding("7").keycaps());
-    if cfg!(target_os = "macos") && crate::dev_build::is_dev_build() {
-        let annotate = get(&rows, "Start Annotate from unified capture");
-        assert!(!annotate.keys.is_empty());
-    }
-
-    // On Windows and Linux, screenshots are absent and Save file gates the
-    // recording shortcut.
-    for caps in [Capabilities::WINDOWS, Capabilities::LINUX] {
-        let rows = catalogue(&ui_for(
-            caps,
-            DesktopShortcuts::Registered,
-            settings.clone(),
-        ));
-        assert!(find(&rows, "Open capture toolbar").is_none());
-        assert_eq!(get(&rows, "Record screen").keys, binding("7").keycaps());
-        let mut no_save = settings.clone();
-        no_save.screenshots.record_save_file = false;
-        let rows = catalogue(&ui_for(caps, DesktopShortcuts::Registered, no_save));
-        assert!(find(&rows, "Record screen").is_none());
-    }
-
-    // An unbound recording shortcut stays listed as Not assigned.
-    settings.screenshots.record_hotkey = None;
-    let rows = catalogue(&mac(settings.clone()));
-    assert!(get(&rows, "Record screen").keys.is_empty());
-
-    // Labs off hides the groups entirely.
-    settings.labs.screenshots = false;
-    settings.labs.screen_recording = false;
-    let rows = catalogue(&mac(settings));
-    assert!(find(&rows, "Open capture toolbar").is_none());
-    assert!(find(&rows, "Record screen").is_none());
-}
-
-#[test]
-fn stable_builds_hide_dev_only_shortcuts() {
-    let _stable = crate::dev_build::pretend_stable();
-    let mut settings = keyed_settings();
-    settings.labs.screenshots = true;
-    settings.labs.translate = true;
-    settings.translate_hotkey = Some(binding("t"));
-    settings.labs.more_dictation_shortcuts = true;
-    settings
-        .extra_dictation_hotkeys
-        .push(crate::app_settings::ExtraDictationHotkey {
-            binding: Some(binding("e")),
-            mode: ExtraDictationMode::Hold,
-            dictation_mode: None,
-        });
-
-    let rows = catalogue(&mac(settings));
-    assert!(find(&rows, "Open capture toolbar").is_some());
-    for hidden in [
-        "Capture area",
-        "Capture window",
-        "Capture full screen",
-        "Show screenshot history",
-        "Copy text",
-        "Translate",
-    ] {
-        assert!(find(&rows, hidden).is_none(), "{hidden}");
-    }
-    assert!(find(&rows, "Extra shortcut 1").is_some());
 }
 
 #[test]
@@ -557,55 +417,4 @@ fn commands_mode_has_no_configurable_shortcuts() {
     let settings = keyed_settings();
     let ui = ui_for(Capabilities::LINUX, DesktopShortcuts::Commands, settings);
     assert!(catalogue(&ui).is_empty());
-}
-
-#[test]
-fn ids_are_stable_unique_and_groups_are_v3_plus_screenshots() {
-    let mut settings = keyed_settings();
-    settings.labs.caps_lock_dictation = true;
-    settings.labs.second_dictation_shortcut = true;
-    settings.labs.more_dictation_shortcuts = true;
-    settings.labs.model_switch_shortcut = true;
-    settings.labs.meeting_shortcut = true;
-    settings.labs.terminal_paste_shortcut = true;
-    settings.labs.typed_text = true;
-    settings.labs.translate = true;
-    settings.labs.screenshots = true;
-    settings.labs.screen_recording = true;
-    settings.labs.annotate_replay = true;
-    settings.model_switch_other = Some(KeyboardModelChoice {
-        model: settings.transcription.model,
-        language: "en".into(),
-    });
-    settings.meetings.enabled = true;
-    #[cfg(hex_capture)]
-    {
-        settings.capture.enabled = true;
-    }
-    settings.extra_dictation_hotkeys = vec![
-        crate::app_settings::ExtraDictationHotkey::default(),
-        crate::app_settings::ExtraDictationHotkey::default(),
-        crate::app_settings::ExtraDictationHotkey::default(),
-        crate::app_settings::ExtraDictationHotkey::default(),
-    ];
-
-    let rows = catalogue(&mac(settings));
-    let allowed = [
-        DICTATION,
-        PASTE,
-        ANNOTATE,
-        MEETINGS,
-        SCREENSHOTS,
-        SCREEN_RECORDING,
-    ];
-    let mut ids = std::collections::HashSet::new();
-    for entry in &rows {
-        assert!(entry.id.starts_with("shortcuts-"), "{}", entry.id);
-        assert!(ids.insert(entry.id), "duplicate id {}", entry.id);
-        assert!(allowed.contains(&entry.group), "{}", entry.group);
-        assert!(!entry.action.is_empty(), "{}", entry.id);
-    }
-    for id in EXTRA_IDS {
-        assert!(ids.contains(id));
-    }
 }

@@ -1,5 +1,8 @@
 # Releasing Hex
 
+> HexS removed `site/`, the source of `anoma.ly/hex`, and its `deploy.yml`. The site, Deploy and
+> Hosting passages below describe upstream Hex and don't apply to this fork.
+
 One run of the **Release** workflow (`.github/workflows/release.yml`)
 builds, signs, and publishes every platform from one commit to the Anomaly
 release service (`anomalyco/release`, `https://anoma.ly/release`). Hex's

@@ -71,8 +71,11 @@ impl Drop for LinuxPaster {
     }
 }
 
+/// The type every paste has on the Wayland clipboard.
+const TEXT_MIME: &str = "text/plain;charset=utf-8";
+
 /// The clipboard a paste replaced, waiting to come back.
-type Restore = ClipboardRestore<Snapshot, (Mime, Vec<u8>)>;
+type Restore = ClipboardRestore<Snapshot, Vec<u8>>;
 
 enum Backend {
     X11(Box<X11Paster>),
@@ -515,9 +518,7 @@ impl LinuxPaster {
         // The lock keeps a scheduled restore from putting its original back
         // between this cancel and the snapshot. Only a clipboard that still
         // holds the earlier paste keeps that paste's original.
-        if let Some(original) =
-            state.take_pending(|(mime, bytes)| selection.holds(mime.wayland(), bytes))
-        {
+        if let Some(original) = state.take_pending(|bytes| selection.holds(TEXT_MIME, bytes)) {
             return Ok(Some(original));
         }
         match selection.snapshot() {
@@ -587,7 +588,7 @@ impl LinuxPaster {
         // paste snapshots nothing and restores nothing, and an earlier
         // paste's pending restore stands down.
         let keep = crate::labs::keep_on_clipboard();
-        self.paste_as(Mime::Text, text.as_bytes(), None, shift, keep)
+        self.paste_as(text.as_bytes(), None, shift, keep)
     }
 
     /// Pastes a dictation, joined onto the one before it when the person
@@ -622,13 +623,7 @@ impl LinuxPaster {
         if text.trim().is_empty() {
             return Err(eyre!("refusing to paste an empty transformation"));
         }
-        self.paste_as(Mime::Text, text.as_bytes(), Some(original), false, false)
-    }
-
-    /// Pastes a PNG (a capture's contact sheet) where the focus is, as the
-    /// Mac's capture Paste does before its summary.
-    pub(crate) fn paste_png(&mut self, png: &[u8]) -> Result<()> {
-        self.paste_as(Mime::Png, png, None, false, false)
+        self.paste_as(text.as_bytes(), Some(original), false, false)
     }
 
     /// Pastes through the clipboard, then puts the previous clipboard back
@@ -639,7 +634,6 @@ impl LinuxPaster {
     /// restoring it (Labs › Keep dictation on clipboard).
     fn paste_as(
         &mut self,
-        mime: Mime,
         bytes: &[u8],
         original: Option<Snapshot>,
         shift: bool,
@@ -658,7 +652,7 @@ impl LinuxPaster {
         } else {
             state.prepare(
                 original,
-                |(mime, bytes)| selection.holds(mime.wayland(), bytes),
+                |bytes| selection.holds(TEXT_MIME, bytes),
                 || match selection.snapshot() {
                     Ok(snapshot) => Some(snapshot),
                     Err(error) => {
@@ -671,7 +665,7 @@ impl LinuxPaster {
                 },
             );
         }
-        let result = self.send_paste(mime, bytes, shift);
+        let result = self.send_paste(bytes, shift);
         // The target requests the selection after the shortcut, so the next
         // transcript waits before replacing it. A bounded settling policy,
         // not an ACK; a lone paste returns at once.
@@ -681,23 +675,23 @@ impl LinuxPaster {
             // there for Ctrl+V; a typed-text job restores its own original.
             state.clear_pending();
         } else if !keep {
-            let generation = state.commit((mime, bytes.to_vec()));
+            let generation = state.commit(bytes.to_vec());
             schedule_restore(restore.clone(), generation, selection);
         }
         drop(state);
         result
     }
 
-    fn send_paste(&mut self, mime: Mime, bytes: &[u8], shift: bool) -> Result<()> {
+    fn send_paste(&mut self, bytes: &[u8], shift: bool) -> Result<()> {
         let paste_with_shift = shift || self.paste_with_shift.load(Ordering::Relaxed);
         match &mut self.backend {
             Backend::X11(paster) => {
-                paster.paste(mime, bytes, &self.stop, &self.keys, paste_with_shift)?
+                paster.paste(bytes, &self.stop, &self.keys, paste_with_shift)?
             }
             Backend::Wayland(wayland) => {
                 require_wl_copy()?;
                 let mut copy = Command::new("wl-copy");
-                copy.args(["--type", mime.wayland()]);
+                copy.args(["--type", TEXT_MIME]);
                 run_helper(copy, bytes, &self.stop, HELPER_TIMEOUT)
                     .wrap_err("could not own the Wayland clipboard; install wl-clipboard and check compositor support")?;
                 // wl-copy's parent exits only after the selection is installed.
@@ -717,9 +711,7 @@ fn schedule_restore(restore: Arc<Mutex<Restore>>, generation: u64, selection: Se
     thread::spawn(move || {
         thread::sleep(CLIPBOARD_RESTORE_DELAY);
         let mut state = restore.lock().unwrap_or_else(PoisonError::into_inner);
-        match state.decide_restore(generation, |(mime, bytes)| {
-            selection.holds(mime.wayland(), bytes)
-        }) {
+        match state.decide_restore(generation, |bytes| selection.holds(TEXT_MIME, bytes)) {
             RestoreDecision::Restore(original) => {
                 if let Err(error) = selection.restore(original) {
                     tracing::warn!(
@@ -734,22 +726,6 @@ fn schedule_restore(restore: Arc<Mutex<Restore>>, generation: u64, selection: Se
             RestoreDecision::Superseded | RestoreDecision::NothingToRestore => {}
         }
     });
-}
-
-/// What a paste puts on the clipboard.
-#[derive(Clone, Copy)]
-enum Mime {
-    Text,
-    Png,
-}
-
-impl Mime {
-    fn wayland(self) -> &'static str {
-        match self {
-            Self::Text => "text/plain;charset=utf-8",
-            Self::Png => "image/png",
-        }
-    }
 }
 
 struct X11Paster {
@@ -802,7 +778,6 @@ impl X11Paster {
 
     fn paste(
         &mut self,
-        mime: Mime,
         bytes: &[u8],
         stop: &AtomicBool,
         keys: &ShortcutKeys,
@@ -810,16 +785,8 @@ impl X11Paster {
     ) -> Result<()> {
         self.wait_for_modifier_release(stop, keys)?;
         let atoms = &self.clipboard.getter.atoms;
-        let target = match mime {
-            Mime::Text => atoms.utf8_string,
-            Mime::Png => self
-                .clipboard
-                .getter
-                .get_atom("image/png")
-                .wrap_err("could not name the X11 image/png target")?,
-        };
         self.clipboard
-            .store(atoms.clipboard, target, bytes)
+            .store(atoms.clipboard, atoms.utf8_string, bytes)
             .wrap_err("could not own the X11 clipboard")?;
         thread::sleep(Duration::from_millis(60));
         let mut sequence = vec![(KEY_PRESS, self.control)];
@@ -1080,7 +1047,7 @@ mod tests {
         )]);
         let mut restore = Restore::default();
         restore.prepare(Some(original.clone()), |_| false, || None);
-        let pending = restore.commit((Mime::Text, b"the dictation".to_vec()));
+        let pending = restore.commit(b"the dictation".to_vec());
         assert_eq!(restore.take_pending(|_| true), Some(original));
         assert_eq!(
             restore.decide_restore(pending, |_| true),
@@ -1121,7 +1088,7 @@ mod tests {
         )]);
         let mut restore = Restore::default();
         restore.prepare(Some(stale), |_| false, || None);
-        let pending = restore.commit((Mime::Text, b"the dictation".to_vec()));
+        let pending = restore.commit(b"the dictation".to_vec());
         assert_eq!(restore.take_pending(|_| false), None);
         assert_eq!(
             restore.decide_restore(pending, |_| true),
@@ -1140,7 +1107,7 @@ mod tests {
         )]);
         let mut restore = Restore::default();
         restore.prepare(Some(stale), |_| false, || None);
-        let pending = restore.commit((Mime::Text, b"the dictation".to_vec()));
+        let pending = restore.commit(b"the dictation".to_vec());
         restore.keep();
         assert_eq!(
             restore.decide_restore(pending, |_| true),

@@ -28,7 +28,7 @@ running service (`src/desktop/opencode_service.rs`):
   can start the WSL VM. One lookup runs at a time on a shared helper thread
   with a fixed 3 s discover budget; when Windows already confirmed a service,
   the WSL lookup is capped at that 3 s (or the caller's smaller remaining
-  budget), so a cold distribution can't hold a rewrite or Annotate's send. Its
+  budget), so a cold distribution can't hold a rewrite. Its
   starter waits for its own remaining deadline or Escape; a joiner waits at
   most the smaller of its own budget and the cap minus the lookup's age, and
   returns "OpenCode isn't running" at once once that lookup is older than the
@@ -42,17 +42,6 @@ running service (`src/desktop/opencode_service.rs`):
   is dialed as registered. No `wsl.exe` runs, and passwd contents and passwords
   are never logged. `XDG_STATE_HOME` inside WSL is not read, and a home absent
   from `/etc/passwd` (LDAP/SSSD) is not found.
-- Annotate's capture router (`crates/router`) reaches OpenCode through the
-  same Windows discovery. With the lab on and a WSL service, its local
-  requests and session reads go through that service. The prompt's recorded-at
-  line names the capture folder as the Linux server sees it (`X:\a\b` →
-  `/mnt/x/a/b`, following `/etc/wsl.conf`'s `[automount]` root and its
-  `enabled = false`), and the summary header names the same path. Annotate's
-  Copy and Paste keep the Windows header and add an "Open the folder at …"
-  line with that path. When
-  WSL answers nothing, a native Windows service or a discovery that found none
-  leaves the router's own `service.json` and loopback path unchanged, and with
-  the lab off nothing changes.
 - The registration's `url` must be loopback `http://` (`localhost`, `0.0.0.0`
   and `::` are reached through loopback); anything else is refused.
 - `GET /api/info` with the registration's password (HTTP Basic, user

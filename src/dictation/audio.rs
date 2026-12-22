@@ -43,9 +43,6 @@ pub(crate) fn notify_policy_changed() {
 /// one starts a capture at the device's own rate.
 const CLOSED_INPUT_SAMPLE_RATE: u32 = 16_000;
 
-#[cfg(hex_capture)]
-use crate::capture_host::{CaptureAudio, CaptureSink, CaptureSinkClosed};
-
 pub enum DictationAudioEvent {
     OpenFailed {
         capture_generation: u64,
@@ -154,7 +151,8 @@ enum Command {
     Cancel {
         reply: SyncSender<()>,
     },
-    #[cfg(hex_capture)]
+    /// Cancels, and hands back what was said between the press and `at`.
+    #[cfg(target_os = "macos")]
     CancelSpoken {
         at: CaptureInstant,
         reply: SyncSender<Vec<f32>>,
@@ -178,17 +176,6 @@ enum Command {
     #[cfg(test)]
     InvalidateRecognition {
         reply: SyncSender<u64>,
-    },
-    #[cfg(hex_capture)]
-    OpenCaptureSink {
-        sink: SyncSender<CaptureAudio>,
-        since: CaptureInstant,
-        reply: SyncSender<()>,
-    },
-    #[cfg(hex_capture)]
-    CloseCaptureSink {
-        through: CaptureInstant,
-        reply: SyncSender<Option<CaptureSinkClosed>>,
     },
 }
 
@@ -236,10 +223,6 @@ struct Owner {
     /// Labs › Stop phrase: this capture's detector, fresh for every capture
     /// (a finished one never counts toward the next).
     stop_phrase: crate::dictation::stop_phrase::Detector,
-    /// The `capture` experiment's sink. While set, the microphone stays open
-    /// even with release-while-idle and switches only once it closes.
-    #[cfg(hex_capture)]
-    capture_sink: Option<CaptureSink>,
 }
 
 enum CaptureSlot {
@@ -477,28 +460,11 @@ impl DictationAudio {
         self.call(|reply| Command::Cancel { reply })
     }
 
-    #[cfg(hex_capture)]
+    /// [`Self::cancel`], handing back the 16 kHz audio said from the press
+    /// through `at` (Labs › Keep cancelled words).
+    #[cfg(target_os = "macos")]
     pub fn cancel_spoken(&self, at: CaptureInstant) -> Result<Vec<f32>> {
         self.call(|reply| Command::CancelSpoken { at, reply })
-    }
-
-    #[cfg(hex_capture)]
-    /// Copies the timeline's audio from `since` into `sink`, replacing any
-    /// sink already open. The sink is bounded: audio it has no room for is
-    /// dropped and reported as a gap, never waited on.
-    pub fn open_capture_sink(
-        &self,
-        sink: SyncSender<CaptureAudio>,
-        since: CaptureInstant,
-    ) -> Result<()> {
-        self.call(|reply| Command::OpenCaptureSink { sink, since, reply })
-    }
-
-    #[cfg(hex_capture)]
-    /// Closes the sink once audio through `through` arrived (bounded wait),
-    /// dropping its sender. `None` when no sink was open.
-    pub fn close_capture_sink(&self, through: CaptureInstant) -> Result<Option<CaptureSinkClosed>> {
-        self.call(|reply| Command::CloseCaptureSink { through, reply })
     }
 
     /// The loss of the current capture, when its event is still queued: a
@@ -699,8 +665,6 @@ impl Owner {
             first_audio: FirstAudio::default(),
             discontinuity_at: None,
             stop_phrase: crate::dictation::stop_phrase::Detector::new(),
-            #[cfg(hex_capture)]
-            capture_sink: None,
         };
         let audio = DictationAudio {
             commands: command_sender,
@@ -817,7 +781,7 @@ impl Owner {
             Command::FinishImmediately { at, reply } => {
                 self.finish_capture(at, FinishTail::Immediate, reply);
             }
-            #[cfg(hex_capture)]
+            #[cfg(target_os = "macos")]
             Command::CancelSpoken { at, reply } => {
                 let bluetooth = self.teardowns_bluetooth();
                 let environment = bluetooth
@@ -825,7 +789,7 @@ impl Owner {
                     .flatten();
                 let samples = match self.slot {
                     CaptureSlot::Pending(_) => {
-                        if !self.input.is_open() && !self.capture_sink_open() {
+                        if !self.input.is_open() {
                             self.input.cancel_open();
                         }
                         self.capture.cancel();
@@ -846,7 +810,7 @@ impl Owner {
                 let _ = reply.send(samples);
             }
             Command::Cancel { reply } => {
-                if !self.input.is_open() && !self.capture_sink_open() {
+                if !self.input.is_open() {
                     self.input.cancel_open();
                 }
                 let bluetooth = self.teardowns_bluetooth();
@@ -891,11 +855,7 @@ impl Owner {
                 // capture and starts when the stream does (#1953). Bluetooth
                 // stays closed until a press unless Keep Bluetooth microphone
                 // warm is on.
-                if turning_warm
-                    && !self.closes_for_bluetooth()
-                    && !self.away
-                    && !self.capture_sink_open()
-                {
+                if turning_warm && !self.closes_for_bluetooth() && !self.away {
                     self.input.request_open();
                 }
             }
@@ -909,21 +869,6 @@ impl Owner {
             #[cfg(test)]
             Command::InvalidateRecognition { reply } => {
                 let _ = reply.send(self.next_recognition_generation());
-            }
-            #[cfg(hex_capture)]
-            Command::OpenCaptureSink { sink, since, reply } => {
-                self.capture_sink = Some(CaptureSink::new(sink, since));
-                if !self.input.is_active() {
-                    self.input.request_open();
-                }
-                let _ = reply.send(());
-            }
-            #[cfg(hex_capture)]
-            Command::CloseCaptureSink { through, reply } => {
-                if self.capture_sink.is_some() && self.input.is_open() {
-                    self.drain_through(through);
-                }
-                let _ = reply.send(self.capture_sink.take().map(CaptureSink::close));
             }
             Command::Shutdown => return false,
         }
@@ -1008,10 +953,10 @@ impl Owner {
         Some(pending)
     }
 
-    /// Whether the microphone may switch or close: no dictation capture and
-    /// no capture sink depends on it.
+    /// Whether the microphone may switch or close: no dictation capture
+    /// depends on it.
     fn input_idle(&self) -> bool {
-        self.capture_idle() && !self.capture_sink_open()
+        self.capture_idle()
     }
 
     fn is_bluetooth(&self) -> bool {
@@ -1035,13 +980,6 @@ impl Owner {
         self.state
             .bluetooth
             .store(self.is_bluetooth(), Ordering::Release);
-    }
-
-    fn capture_sink_open(&self) -> bool {
-        #[cfg(hex_capture)]
-        return self.capture_sink.is_some();
-        #[cfg(not(hex_capture))]
-        false
     }
 
     fn handle_input(&mut self, event: RecoveringAudioInputEvent) {
@@ -1157,16 +1095,6 @@ impl Owner {
                         capture_generation: self.state.capture_generation.load(Ordering::Acquire),
                     });
                 }
-                #[cfg(hex_capture)]
-                {
-                    let sample_rate = self.sample_rate();
-                    if let Some(sink) = &mut self.capture_sink
-                        && !sink.offer(&samples, sample_rate, captured_through)
-                    {
-                        tracing::info!("capture sink disconnected; closing it");
-                        self.capture_sink = None;
-                    }
-                }
                 self.forward_recognition(samples);
             }
             RecoveringAudioInputEvent::Timeout => {}
@@ -1214,7 +1142,7 @@ impl Owner {
                     kept,
                     keep_hotkey,
                 });
-                if self.releases_while_idle() && !self.capture_sink_open() {
+                if self.releases_while_idle() {
                     self.close_input();
                 }
             }
@@ -1246,7 +1174,7 @@ impl Owner {
                     }
                 } else {
                     self.leave();
-                    if self.releases_while_idle() && !self.capture_sink_open() {
+                    if self.releases_while_idle() {
                         self.close_input();
                     }
                 }
@@ -1349,9 +1277,7 @@ impl Owner {
             // A capture sink is copying this microphone, so closing it would
             // leave a gap in the capture: leave the stream as always-open
             // mode does.
-            if self.capture_sink_open()
-                || (!self.closes_for_bluetooth() && crate::audio::linger::window().is_none())
-            {
+            if !self.closes_for_bluetooth() && crate::audio::linger::window().is_none() {
                 return;
             }
             tracing::warn!(
@@ -2037,10 +1963,13 @@ pub(crate) mod tests {
         control(owner, |reply| Command::Finish { at, tail, reply })
     }
 
-    /// Drives synthetic device chunks through the real microphone timeline
-    /// and the Hold shortcut's own Escape decision, without installing a tap.
-    #[cfg(hex_capture)]
-    pub(crate) fn cancel_fixture(pcm: &[f32], writer: crate::recognition::cancelled_words::Writer) {
+    /// Synthetic device chunks through the real microphone timeline and the
+    /// Hold shortcut's own Escape decision: a cancel hands back what was said
+    /// from the press to the key, and nothing before or after.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_cancel_hands_back_only_the_audio_from_press_to_escape() {
+        let pcm = vec![0.25_f32; 48_000];
         use crate::{
             app_settings::{HotkeyModifiers, RuntimeHotkey},
             suppression::{DictationHotkey, HotkeyAction, InputEvent},
@@ -2091,14 +2020,21 @@ pub(crate) mod tests {
             samples: vec![0.75; 4800],
             captured_through: boundary + Duration::from_millis(100),
         });
-        std::thread::scope(|scope| {
-            scope.spawn(move || {
-                writer.cancel(&input, boundary).unwrap();
+        let kept = std::thread::scope(|scope| {
+            let cancel = scope.spawn(move || {
+                let kept = input.cancel_spoken(boundary).unwrap();
                 assert!(!input.is_recording());
-                writer.drain();
+                kept
             });
             OwnerForTest(owner).serve(1);
+            cancel.join().unwrap()
         });
+        assert!(
+            kept.len().abs_diff(16_000) <= 16,
+            "one second, not {} samples",
+            kept.len()
+        );
+        assert!(kept.iter().all(|sample| *sample < 0.5), "no later audio");
     }
 
     #[test]
@@ -3013,267 +2949,6 @@ pub(crate) mod tests {
             pending.intentional_at,
             Some(pressed_at + crate::dictation::MINIMUM_HOLD_DURATION)
         );
-    }
-
-    #[cfg(hex_capture)]
-    fn chunk_at(owner: &mut Owner, through: CaptureInstant) {
-        owner.handle_input(RecoveringAudioInputEvent::Chunk {
-            samples: vec![0.25; 480],
-            captured_through: through,
-        });
-    }
-
-    #[cfg(hex_capture)]
-    fn open_sink(
-        owner: &mut Owner,
-        capacity: usize,
-        since: CaptureInstant,
-    ) -> Receiver<CaptureAudio> {
-        let (sink, audio) = mpsc::sync_channel(capacity);
-        control(owner, |reply| Command::OpenCaptureSink {
-            sink,
-            since,
-            reply,
-        });
-        audio
-    }
-
-    /// Drains the events; a hold reports readiness and nothing reads
-    /// recognition here, but dictation must see no failure or gap.
-    #[cfg(hex_capture)]
-    fn assert_no_capture_failure(input: &DictationAudio) {
-        while let Some(event) = input.try_recv_event() {
-            assert!(
-                !matches!(
-                    event,
-                    DictationAudioEvent::OpenFailed { .. }
-                        | DictationAudioEvent::Interrupted { .. }
-                        | DictationAudioEvent::CaptureDiscontinuity { .. }
-                ),
-                "dictation saw a failure or gap"
-            );
-        }
-    }
-
-    #[cfg(hex_capture)]
-    fn sample_frames(
-        audio: &Receiver<CaptureAudio>,
-    ) -> (usize, Vec<(CaptureInstant, CaptureInstant)>) {
-        let mut frames = 0;
-        let mut gaps = Vec::new();
-        for item in audio.try_iter() {
-            match item {
-                CaptureAudio::Samples {
-                    samples,
-                    sample_rate,
-                    ..
-                } => {
-                    assert_eq!(sample_rate, 48_000);
-                    frames += samples.len();
-                }
-                CaptureAudio::Gap { from, through } => gaps.push((from, through)),
-            }
-        }
-        (frames, gaps)
-    }
-
-    #[cfg(hex_capture)]
-    #[test]
-    fn capture_sink_keeps_every_frame_through_timestamp_jitter() {
-        let since = capture_time();
-        let (sender, audio) = mpsc::sync_channel(16);
-        let mut sink = CaptureSink::new(sender, since);
-        // Straddles the start: only the part after it is kept.
-        assert!(sink.offer(&[0.1; 480], 48_000, since + Duration::from_millis(5)));
-        // Jitter: stamped 1 ms early, overlapping the chunk before it.
-        assert!(sink.offer(&[0.2; 480], 48_000, since + Duration::from_millis(14)));
-        assert!(sink.offer(&[0.3; 480], 48_000, since + Duration::from_millis(25)));
-        // A late stamp inside the tolerance is not a gap either.
-        assert!(sink.offer(&[0.4; 480], 48_000, since + Duration::from_millis(40)));
-        let mut frames = 0;
-        for item in audio.try_iter() {
-            match item {
-                CaptureAudio::Samples { samples, .. } => frames += samples.len(),
-                CaptureAudio::Gap { .. } => panic!("jitter is not a gap"),
-            }
-        }
-        assert_eq!(frames, 240 + 3 * 480);
-        let closed = sink.close();
-        assert_eq!(closed.pending_gap, None);
-        assert_eq!(closed.accounted_through, since + Duration::from_millis(40));
-    }
-
-    #[cfg(hex_capture)]
-    #[test]
-    fn capture_sink_shares_the_timeline_with_dictation() {
-        let (mut owner, input, _samples) = owner_for_test(true);
-        let at = capture_time();
-        chunk_at(&mut owner, at);
-        // The sink starts 5 ms into the next chunk and keeps only that part.
-        let since = at + Duration::from_millis(5);
-        let audio = open_sink(&mut owner, 1_024, since);
-        let mut through = at;
-        for _ in 0..20 {
-            through = through + Duration::from_millis(10);
-            chunk_at(&mut owner, through);
-        }
-        start(&mut owner, through);
-        for _ in 0..50 {
-            through = through + Duration::from_millis(10);
-            chunk_at(&mut owner, through);
-        }
-        let Finish::Transcribe(clip) = control(&mut owner, |reply| Command::Finish {
-            tail: Duration::ZERO,
-            at: through,
-            reply,
-        }) else {
-            panic!("dictation still transcribes while a capture records");
-        };
-        assert!(clip.duration_ms() >= 450, "{}", clip.duration_ms());
-        for _ in 0..10 {
-            through = through + Duration::from_millis(10);
-            chunk_at(&mut owner, through);
-        }
-        assert_eq!(
-            control(&mut owner, |reply| Command::CloseCaptureSink {
-                through,
-                reply
-            }),
-            Some(CaptureSinkClosed {
-                pending_gap: None,
-                accounted_through: through,
-            })
-        );
-        let (frames, gaps) = sample_frames(&audio);
-        assert_eq!(frames, 240 + 79 * 480, "every frame from `since`, once");
-        assert!(gaps.is_empty());
-        assert_no_capture_failure(&input);
-        // Closed: later audio goes nowhere, and a second close is a no-op.
-        chunk_at(&mut owner, through + Duration::from_millis(10));
-        assert!(audio.try_recv().is_err());
-        assert_eq!(
-            control(&mut owner, |reply| Command::CloseCaptureSink {
-                through,
-                reply
-            }),
-            None
-        );
-    }
-
-    #[cfg(hex_capture)]
-    #[test]
-    fn a_full_capture_sink_drops_audio_as_a_gap_and_never_stalls_dictation() {
-        let (mut owner, input, _samples) = owner_for_test(true);
-        let at = capture_time();
-        let audio = open_sink(&mut owner, 2, at);
-        start(&mut owner, at);
-        let mut through = at;
-        for _ in 0..100 {
-            through = through + Duration::from_millis(10);
-            chunk_at(&mut owner, through);
-        }
-        let dropped_from = at + Duration::from_millis(20);
-        let Finish::Transcribe(clip) = control(&mut owner, |reply| Command::Finish {
-            tail: Duration::ZERO,
-            at: through,
-            reply,
-        }) else {
-            panic!("a full sink must not stop dictation");
-        };
-        assert!(clip.duration_ms() >= 990, "{}", clip.duration_ms());
-
-        // The sink drains; the next chunk sends the gap, then its own audio.
-        assert_eq!(sample_frames(&audio), (960, Vec::new()));
-        through = through + Duration::from_millis(10);
-        chunk_at(&mut owner, through);
-        let (frames, gaps) = sample_frames(&audio);
-        assert_eq!(frames, 480);
-        assert_eq!(
-            gaps,
-            [(
-                dropped_from,
-                through.checked_sub(Duration::from_millis(10)).unwrap()
-            )]
-        );
-
-        // A gap still pending when the sink closes comes back to the caller.
-        for _ in 0..5 {
-            through = through + Duration::from_millis(10);
-            chunk_at(&mut owner, through);
-        }
-        let closed = control(&mut owner, |reply| Command::CloseCaptureSink {
-            through,
-            reply,
-        })
-        .expect("the sink was open");
-        assert_eq!(
-            closed.pending_gap,
-            Some((
-                through.checked_sub(Duration::from_millis(30)).unwrap(),
-                through
-            ))
-        );
-        assert_no_capture_failure(&input);
-    }
-
-    #[cfg(hex_capture)]
-    #[test]
-    fn capture_sink_records_microphone_gaps() {
-        let (mut owner, _input, _samples) = owner_for_test(true);
-        let at = capture_time();
-        let audio = open_sink(&mut owner, 64, at);
-        chunk_at(&mut owner, at + Duration::from_millis(10));
-        // 200 ms of audio never arrived.
-        let resumed = at + Duration::from_millis(220);
-        chunk_at(&mut owner, resumed);
-        let (frames, gaps) = sample_frames(&audio);
-        assert_eq!(frames, 960);
-        assert_eq!(
-            gaps,
-            [(
-                at + Duration::from_millis(10),
-                resumed.checked_sub(Duration::from_millis(10)).unwrap()
-            )]
-        );
-    }
-
-    #[cfg(hex_capture)]
-    #[test]
-    fn capture_sink_holds_a_released_microphone_open_until_it_closes() {
-        let (mut owner, _input, _samples) = owner_for_test(true);
-        owner.release_while_idle = true;
-        let at = capture_time();
-        let audio = open_sink(&mut owner, 64, at);
-        owner.reconcile_input();
-        assert!(owner.input.is_open(), "the capture keeps the stream open");
-        start(&mut owner, at);
-        chunk_at(&mut owner, at + Duration::from_millis(10));
-        control(&mut owner, |reply| Command::Cancel { reply });
-        owner.reconcile_input();
-        assert!(owner.input.is_open(), "dictation ending does not close it");
-
-        // A stream failure keeps recovering instead of closing.
-        owner.handle_input(RecoveringAudioInputEvent::Interrupted);
-        owner.reconcile_input();
-        assert!(owner.input.is_active());
-
-        drop(audio);
-        control(&mut owner, |reply| Command::CloseCaptureSink {
-            through: at,
-            reply,
-        });
-        owner.reconcile_input();
-        assert!(!owner.input.is_active(), "released once the capture ends");
-    }
-
-    #[cfg(hex_capture)]
-    #[test]
-    fn a_dropped_capture_receiver_closes_the_sink() {
-        let (mut owner, _input, _samples) = owner_for_test(true);
-        let at = capture_time();
-        drop(open_sink(&mut owner, 4, at));
-        chunk_at(&mut owner, at + Duration::from_millis(10));
-        assert!(owner.capture_sink.is_none());
     }
 
     #[test]

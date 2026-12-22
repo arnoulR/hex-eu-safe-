@@ -611,25 +611,9 @@ fn live_knobs_shared_controls_pick_edit_and_reset() {
             "meeting-preview-notes",
             3,
         ),
-        #[cfg(all(target_os = "macos", hex_capture))]
-        (
-            "mac-history",
-            "history-entry2",
-            "List rows",
-            "history-entry2",
-            3,
-        ),
         (
             "meetings",
             "detail-title",
-            "Reading panes",
-            "list-column",
-            2,
-        ),
-        #[cfg(all(target_os = "macos", hex_capture))]
-        (
-            "mac-history",
-            "search-row",
             "Reading panes",
             "list-column",
             2,
@@ -776,85 +760,5 @@ fn live_knobs_pick_view_title_gap_edit_and_reset() {
         tap(&mut rt, "knobs-reset");
         assert_eq!(rect(&rt, first), [x, y, w, h]);
         assert!(settings == rt.state.settings);
-    }
-}
-
-#[cfg(all(hex_live_knobs, target_os = "macos", hex_capture))]
-#[test]
-fn live_knobs_preview_title_gap_drag_in_groups_and_filtered_results() {
-    for (pane, tab, first, next) in [
-        (
-            "output",
-            "",
-            "output-content/agent-card",
-            "clean-up-output/header",
-        ),
-        ("meetings", "", "meetings-search", "detail-title"),
-        (
-            "meetings",
-            "meetings-view/segment1",
-            "content/meetings",
-            "call-start/header",
-        ),
-        (
-            "capture",
-            "capture-view/segment1",
-            "shortcuts/header",
-            "shortcuts/card",
-        ),
-        (
-            "capture",
-            "capture-view/segment2",
-            "content/enable",
-            "capture-enabled",
-        ),
-        ("voice-filter", "", "fun-hex-microphone", "effect/header"),
-        ("whats-new", "", "header", "card"),
-        ("labs", "", "chip-all", "scroll"),
-        ("labs", "labs-tab/segment1", "chip-all", "scroll"),
-    ] {
-        let mut rt = runtime("mac-settings-rows-knobs", (1320.0, 760.0));
-        assert!(rt.state.settings.labs.new_settings_window);
-        tap(&mut rt, &format!("nav-{pane}"));
-        if !tab.is_empty() {
-            tap(&mut rt, tab);
-        }
-        knobs_chord(&mut rt);
-        let title = rect(&rt, "pane-title");
-        let [_, top, _, height] = rect(&rt, "pane-header");
-        let [x, y, _, _] = rect(&rt, first);
-        let delta = rect(&rt, next)[1] - y;
-        assert_eq!(y, top + height + 10.0, "{pane} {tab}");
-        let band = pick_at(&mut rt, x + 4.0, y - 4.0, "Groups");
-        assert_eq!(band[1] + band[3], y, "{pane} {tab}");
-        let settings = rt.state.settings.clone();
-        for filtered in [false, true] {
-            if filtered {
-                tap(&mut rt, "knobs-filter");
-                press(&mut rt, Key::Text("Gap below view title".into()));
-                settle(&mut rt);
-            }
-            for (change, expected) in [(-24.0, 0.0), (36.0, 36.0)] {
-                let [left, row, width, h] = rect(&rt, "knobs-sec-3/body/knobs-card/knobs-knob-2");
-                let sx = left + width * 0.5;
-                let sy = row + h * 0.5;
-                let end = sx + width * change / 48.0;
-                rt.pointer_down(sx, sy);
-                rt.pointer_move(end, sy);
-                rt.pointer_up(end, sy);
-                settle(&mut rt);
-                let moved = rect(&rt, first)[1];
-                assert_eq!(
-                    moved - top - height,
-                    expected,
-                    "{pane} {tab} filtered={filtered}"
-                );
-                assert_eq!(rect(&rt, next)[1] - moved, delta, "{pane} {tab}");
-                assert_eq!(rect(&rt, "pane-title"), title);
-            }
-            tap(&mut rt, "knobs-reset");
-            assert_eq!(rect(&rt, first)[1], y);
-            assert!(settings == rt.state.settings);
-        }
     }
 }

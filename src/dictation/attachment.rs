@@ -152,18 +152,6 @@ impl<T> ContextPart<T> {
     }
 }
 
-#[cfg(all(target_os = "macos", hex_capture))]
-fn capture_window() -> ContextPart<ImageAttachment> {
-    match crate::screenshots::quiet::capture_frontmost(SCREENSHOT_LONG_EDGE) {
-        Ok(image) => ContextPart::Captured(image),
-        Err(crate::screenshots::quiet::CaptureError::Empty) => ContextPart::Empty,
-        Err(crate::screenshots::quiet::CaptureError::PermissionDenied) => {
-            ContextPart::PermissionDenied
-        }
-        Err(crate::screenshots::quiet::CaptureError::Failed) => ContextPart::Failed,
-    }
-}
-
 #[cfg(target_os = "windows")]
 fn capture_window() -> ContextPart<ImageAttachment> {
     crate::windows::context::automatic_window_screenshot()
@@ -174,11 +162,7 @@ fn capture_window() -> ContextPart<ImageAttachment> {
     crate::linux::context::automatic_window_screenshot()
 }
 
-#[cfg(not(any(
-    all(target_os = "macos", hex_capture),
-    target_os = "windows",
-    target_os = "linux"
-)))]
+#[cfg(not(any(target_os = "windows", target_os = "linux")))]
 fn capture_window() -> ContextPart<ImageAttachment> {
     ContextPart::Unsupported
 }

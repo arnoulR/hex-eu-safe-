@@ -1,8 +1,10 @@
-//! The live text plate (Labs): one click-through line
-//! beside the recording HUD with what the dictation has said so far, on
-//! every OS. It shows while a recording has text and hides when the
-//! recording ends ([`crate::dictation::live_text`]); `rune_hud` says where the HUD is,
-//! so the plate sits just past it, on the HUD's screen. A failed dictation
+//! The recording widget's plate: a click-through plate beside the recording
+//! HUD, on every OS, with how long the recording has run (General › Show
+//! recording time) and the last few lines of what the dictation has said so
+//! far (General › Show live transcript); newer lines push older ones off its
+//! top. It shows while a recording runs with either on and hides when the
+//! recording ends ([`crate::dictation::live_text`]); `rune_hud` says where
+//! the HUD is, so the plate hangs just past it, on the HUD's screen. A failed dictation
 //! reuses the same plate for one line saying why, for a few seconds or until
 //! the next capture, and a long dictation's first cancel press for the line
 //! asking for a second press.
@@ -11,7 +13,7 @@
 //! it before a reveal, so it never reappears with the last dictation's
 //! words for a frame.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -24,12 +26,16 @@ use rune::{
 use super::controls::Paint;
 use crate::transcription::engine::Partial;
 
-/// The overlay's size: room for about a dozen words on one line.
-pub(crate) const SIZE: (f32, f32) = (560.0, 44.0);
-/// The plate's height inside the overlay.
+/// The overlay's size: room for about a dozen words a line, [`LINES`] lines.
+pub(crate) const SIZE: (f32, f32) = (560.0, 108.0);
+/// The plate's height with one line.
 const PLATE_H: f32 = 32.0;
-/// The overlay's room around the plate, across its height.
-const PAD: f32 = (SIZE.1 - PLATE_H) / 2.0;
+/// The overlay's room between its edge nearest the HUD and the plate.
+const PAD: f32 = 6.0;
+/// The most lines of words the plate shows; older ones leave from its top.
+const LINES: usize = 3;
+/// The plate's corner radius: a pill with one line.
+const PLATE_RADIUS: f32 = PLATE_H / 2.0;
 /// How long a failure notice stays beside the HUD.
 const FAILURE_VISIBLE: Duration = Duration::from_secs(6);
 
@@ -45,6 +51,10 @@ pub(crate) struct Plate {
     /// Whether the overlay is on screen. Every change happens in an overlay
     /// update, in queue order, so a queued hide cannot race a newer notice.
     shown: bool,
+    /// When the recording started, while its time shows.
+    started: Option<Instant>,
+    /// Whether the plate hangs down from its spot (the HUD is above it).
+    below: bool,
 }
 
 impl Plate {
@@ -72,9 +82,20 @@ impl Plate {
         self.shown = shown;
     }
 
-    /// Nothing live or failed remains to justify the plate.
+    /// Nothing live, timed, or failed remains to justify the plate.
     fn should_hide(&self) -> bool {
-        !self.live && self.failure.is_none()
+        !self.live && self.failure.is_none() && self.started.is_none()
+    }
+
+    /// Places and shows the overlay unless it already shows.
+    fn reveal(&mut self, spot: Spot, overlay: &OverlayHandle<Plate>) {
+        if self.shown {
+            return;
+        }
+        self.below = spot.below();
+        spot.apply(overlay);
+        overlay.show();
+        self.mark_shown(true);
     }
 }
 
@@ -126,6 +147,14 @@ pub(crate) enum Spot {
 }
 
 impl Spot {
+    /// Whether the plate hangs down from this spot rather than rising from it.
+    fn below(self) -> bool {
+        match self {
+            Self::Edge(edge, _) => edge == ScreenEdge::Top,
+            Self::Global { below, .. } => below,
+        }
+    }
+
     /// The overlay's placement for the plate to start at this spot.
     fn placement(self) -> OverlayPlacement {
         match self {
@@ -254,12 +283,10 @@ pub(crate) fn install<S: 'static>(app: &mut rune::App<S>, place: Place) {
         overlay.update(move |plate, tx| {
             plate.set_words(stable, tentative);
             tx.instant();
-            if plate.failure.is_none() && !plate.shown {
+            if plate.failure.is_none() {
                 // Placed and shown after the new words, so it appears
                 // where it belongs with them already drawn.
-                place().apply(&handle);
-                handle.show();
-                plate.mark_shown(true);
+                plate.reveal(place(), &handle);
             }
         });
     });
@@ -290,18 +317,85 @@ fn show_for(message: &str, visible: Duration) {
     overlay.update(move |plate, tx| {
         plate.show_failure(message);
         tx.instant();
-        if !plate.shown {
-            place().apply(&handle);
-            handle.show();
-            plate.mark_shown(true);
-        }
+        plate.reveal(place(), &handle);
     });
 }
 
 /// Hides a failure notice at once when a new capture starts; live words
-/// already on the plate stay.
+/// already on the plate stay. With General › Show recording time on, the
+/// plate shows the recording's time from now until [`capture_ended`].
 pub(crate) fn capture_started() {
     dismiss_notice();
+    if !crate::app_settings::indicator_timer() {
+        return;
+    }
+    let (Some(overlay), Some(place)) = (LIVE.get(), PLACE.get().copied()) else {
+        return;
+    };
+    let started = Instant::now();
+    let generation = CLOCK.fetch_add(1, Ordering::AcqRel) + 1;
+    let handle = overlay.clone();
+    overlay.update(move |plate, tx| {
+        plate.started = Some(started);
+        tx.instant();
+        if plate.failure.is_none() {
+            plate.reveal(place(), &handle);
+        }
+    });
+    let ticking = overlay.clone();
+    let _ = std::thread::Builder::new()
+        .name("hex-recording-clock".into())
+        .spawn(move || tick(&ticking, started, generation));
+}
+
+/// The recording ended: its time leaves the plate, which hides once no
+/// words or notice remain.
+pub(crate) fn capture_ended() {
+    CLOCK.fetch_add(1, Ordering::AcqRel);
+    let Some(overlay) = LIVE.get() else {
+        return;
+    };
+    let handle = overlay.clone();
+    overlay.update_if(move |plate, _| {
+        if plate.started.take().is_none() {
+            return false;
+        }
+        if plate.should_hide() && plate.shown {
+            handle.fade_out(FADE);
+            plate.mark_shown(false);
+        }
+        true
+    });
+}
+
+/// Which recording's clock may tick: each start and end moves it on, so an
+/// older recording's clock thread stops.
+static CLOCK: AtomicU64 = AtomicU64::new(0);
+
+/// Redraws the plate as each second of the recording begins, until the
+/// recording `generation` ends.
+fn tick(overlay: &OverlayHandle<Plate>, started: Instant, generation: u64) {
+    let mut second = 0_u64;
+    loop {
+        second += 1;
+        let due = started + Duration::from_secs(second);
+        std::thread::sleep(due.saturating_duration_since(Instant::now()));
+        if CLOCK.load(Ordering::Acquire) != generation {
+            return;
+        }
+        overlay.update_if(move |plate, _| plate.started == Some(started));
+    }
+}
+
+/// `00:12`, or `1:02:03` from an hour on, as the meeting capsules count.
+fn elapsed(duration: Duration) -> String {
+    let total = duration.as_secs();
+    let (hours, minutes, seconds) = (total / 3_600, (total / 60) % 60, total % 60);
+    if hours > 0 {
+        format!("{hours}:{minutes:02}:{seconds:02}")
+    } else {
+        format!("{minutes:02}:{seconds:02}")
+    }
 }
 
 /// Hides a failure notice at once, as a confirmed cancel does.
@@ -398,94 +492,115 @@ fn is_blank(partial: &Partial) -> bool {
     partial.stable.trim().is_empty() && partial.tentative.trim().is_empty()
 }
 
-/// About one space of the plate's font, between right-to-left stable and
-/// tentative words.
-const RTL_SPACE: f32 = 4.0;
-
-/// Whether the line's first strong letter is right-to-left (Hebrew, Arabic,
-/// Persian, Syriac, Thaana, N'Ko, and their presentation forms).
-fn is_right_to_left(stable: &str, tentative: &str) -> bool {
-    stable
-        .chars()
-        .chain(tentative.chars())
-        .find(|c| c.is_alphabetic() || is_rtl_letter(*c))
-        .is_some_and(is_rtl_letter)
-}
-
-fn is_rtl_letter(c: char) -> bool {
-    matches!(
-        c,
-        '\u{0590}'..='\u{08FF}' | '\u{FB1D}'..='\u{FDFF}' | '\u{FE70}'..='\u{FEFF}'
-    )
-}
-
-fn plate(p: &Paint, line: El) -> El {
+fn plate(p: &Paint, content: El) -> El {
     let c = &p.k.c;
     row()
         .key("plate")
-        .h(PLATE_H)
+        .min_h(PLATE_H)
         .max_w(SIZE.0 - 8.0)
         .px(14.0)
-        .center_y()
-        .radius(PLATE_H / 2.0)
+        .py(6.0)
+        .gap(10.0)
+        .items_start()
+        .radius(PLATE_RADIUS)
         .fill(c.bg_base)
         .border(p.hair, c.border_base)
-        .child(line)
+        .child(content)
+}
+
+/// The recording's time beside a red dot.
+fn clock(p: &Paint, started: Instant) -> El {
+    row()
+        .key("clock")
+        .gap(6.0)
+        .center_y()
+        .h(18.0)
+        .child(
+            rune::el()
+                .key("dot")
+                .w(6.0)
+                .h(6.0)
+                .radius(3.0)
+                .fill(p.danger()),
+        )
+        .child(
+            text(elapsed(started.elapsed()))
+                .key("time")
+                .font(p.tabular(p.k.ty.ui))
+                .color(p.text()),
+        )
+}
+
+/// The words so far, the tentative ones fainter, as up to [`LINES`] lines
+/// that keep the newest words: the start gives way with "…".
+fn words(p: &Paint, stable: &str, tentative: &str) -> Option<El> {
+    let stable = stable.trim();
+    let tentative = if stable.is_empty() {
+        tentative.trim()
+    } else {
+        tentative.trim_end()
+    };
+    if stable.is_empty() && tentative.trim().is_empty() {
+        return None;
+    }
+    let all = format!("{stable}{tentative}");
+    let spans: Vec<rune::Span> = (!tentative.trim().is_empty())
+        .then(|| rune::Span::new(stable.len(), all.len()).color(p.faint()))
+        .into_iter()
+        .collect();
+    Some(
+        text(all)
+            .key("words")
+            .font(p.k.ty.ui)
+            .color(p.text())
+            .spans(spans)
+            .wrap()
+            .max_lines(LINES)
+            .elide_head()
+            .shrink()
+            .min_w(0.0),
+    )
 }
 
 fn view(plate_state: &Plate, cx: &mut Cx<Plate>) -> El {
     let p = Paint::new(cx.system_dark(), cx.env().scale);
-    let root = row()
+    let root = rune::col()
         .key("live-text")
         .w_full()
         .h_full()
-        .center()
+        .items_center()
         .px(4.0)
+        .py(PAD)
         .hover_motion_within(Anim::INSTANT, Anim::INSTANT);
+    // The plate hangs from the HUD's side and grows away from it.
+    let root = if plate_state.below {
+        root.justify_start()
+    } else {
+        root.justify_end()
+    };
     if let Some(failure) = &plate_state.failure {
         let line = text(failure.clone())
             .key("failure")
             .truncate()
+            .h(18.0)
             .font(p.k.ty.ui)
             .color(p.danger());
         return root.child(plate(&p, line));
     }
-    if plate_state.stable.trim().is_empty() && plate_state.tentative.trim().is_empty() {
+    let words = words(&p, &plate_state.stable, &plate_state.tentative);
+    let clock = plate_state.started.map(|started| clock(&p, started));
+    if words.is_none() && clock.is_none() {
         return root;
     }
-    // The newest words stay in view: the start gives way with "…".
-    let stable = text(plate_state.stable.trim().to_owned())
-        .key("stable")
-        .truncate_head()
-        .font(p.k.ty.ui)
-        .color(p.text());
-    let rtl = is_right_to_left(&plate_state.stable, &plate_state.tentative);
-    let tentative = (!plate_state.tentative.trim().is_empty()).then(|| {
-        let words = text(if rtl {
-            // A leading space would sit on the right-to-left line's far
-            // (right) side; the gap goes between the words instead.
-            plate_state.tentative.trim().to_owned()
-        } else {
-            plate_state.tentative.clone()
-        })
-        .key("tentative")
-        .truncate()
-        .font(p.k.ty.ui)
-        .color(p.faint());
-        let spaced = rtl
-            && !plate_state.stable.trim().is_empty()
-            && plate_state.tentative.starts_with(char::is_whitespace);
-        if spaced { words.mr(RTL_SPACE) } else { words }
-    });
-    let line = row().key("line").min_w(0.0).shrink();
-    // Right-to-left, the newer (tentative) words read after the stable ones,
-    // so they sit to their left.
-    let line = if rtl {
-        line.children(tentative).child(stable)
-    } else {
-        line.child(stable).children(tentative)
-    };
-    root.child(plate(&p, line))
+    let content = row()
+        .key("content")
+        .gap(10.0)
+        .items_start()
+        .min_w(0.0)
+        .shrink()
+        .children(clock)
+        .children(words);
+    root.child(plate(&p, content))
 }
 
 #[cfg(test)]
@@ -583,49 +698,75 @@ mod tests {
     }
 
     #[test]
-    fn a_short_line_hugs_its_words_in_the_middle() {
-        let rt = runtime(SHORT, "", false);
-        let [x, y, w, h] = rect(&rt, "plate").expect("the plate draws");
-        assert!(w < SIZE.0 / 2.0, "the plate hugs a short line: {w}");
-        assert!((x + w / 2.0 - SIZE.0 / 2.0).abs() < 1.0, "centred: {x} {w}");
-        assert!((y + h / 2.0 - SIZE.1 / 2.0).abs() < 1.0, "centred: {y} {h}");
-        assert!(rect(&rt, "tentative").is_none());
-    }
-
-    #[test]
-    fn a_long_line_stays_inside_the_overlay_on_one_line() {
-        for tentative in ["", " together with the team"] {
-            let rt = runtime(LONG, tentative, true);
-            let [x, _, w, h] = rect(&rt, "plate").unwrap();
-            assert!(x >= 0.0 && x + w <= SIZE.0, "inside: {x} {w}");
-            assert_eq!(h, PLATE_H);
-            let [line_x, _, line_w, _] = rect(&rt, "line").unwrap();
-            assert!(
-                line_x + line_w <= x + w,
-                "the words fit the plate: {line_x} {line_w}"
+    fn a_short_line_hugs_its_words_and_hangs_from_the_hud() {
+        for below in [true, false] {
+            let rt = runtime_plate(
+                Plate {
+                    stable: SHORT.into(),
+                    below,
+                    ..Plate::default()
+                },
+                false,
             );
-            let [_, _, _, line] = rect(&rt, "stable").unwrap();
-            assert!(line < PLATE_H, "one line: {line}");
-            assert_eq!(rect(&rt, "tentative").is_some(), !tentative.is_empty());
+            let [x, y, w, h] = rect(&rt, "plate").expect("the plate draws");
+            assert!(w < SIZE.0 / 2.0, "the plate hugs a short line: {w}");
+            assert!((x + w / 2.0 - SIZE.0 / 2.0).abs() < 1.0, "centred: {x} {w}");
+            assert!((h - PLATE_H).abs() < 1.0, "one line: {h}");
+            if below {
+                assert!((y - PAD).abs() < 1.0, "hangs from the top: {y}");
+            } else {
+                assert!(
+                    (y + h - (SIZE.1 - PAD)).abs() < 1.0,
+                    "rises from the bottom: {y}"
+                );
+            }
         }
     }
 
     #[test]
-    fn tentative_words_follow_the_stable_ones_in_reading_order() {
-        let rt = runtime(SHORT, " is to finish", false);
-        let [sx, _, sw, _] = rect(&rt, "stable").unwrap();
-        let [tx, _, _, _] = rect(&rt, "tentative").unwrap();
-        assert!(tx >= sx + sw - 0.5, "left to right: {sx} {sw} {tx}");
+    fn a_long_dictation_keeps_its_newest_lines_inside_the_overlay() {
+        let long = format!("{LONG} {LONG} {LONG}");
+        for tentative in ["", " together with the team"] {
+            let rt = runtime(&long, tentative, true);
+            let [x, y, w, h] = rect(&rt, "plate").unwrap();
+            assert!(x >= 0.0 && x + w <= SIZE.0, "inside: {x} {w}");
+            assert!(y >= 0.0 && y + h <= SIZE.1, "inside: {y} {h}");
+            assert!(h > PLATE_H * 1.5, "several lines: {h}");
+            let [wx, _, ww, _] = rect(&rt, "words").unwrap();
+            assert!(wx + ww <= x + w, "the words fit the plate: {wx} {ww}");
+        }
+    }
 
-        let rt = runtime(HEBREW, " והיום", false);
-        let [sx, _, _, _] = rect(&rt, "stable").unwrap();
-        let [tx, _, tw, _] = rect(&rt, "tentative").unwrap();
-        assert!(tx + tw < sx, "right to left, after a space: {tx} {tw} {sx}");
+    #[test]
+    fn the_clock_counts_minutes_and_hours() {
+        assert_eq!(elapsed(Duration::from_secs(0)), "00:00");
+        assert_eq!(elapsed(Duration::from_secs(75)), "01:15");
+        assert_eq!(elapsed(Duration::from_secs(3_723)), "1:02:03");
+        let rt = runtime_plate(
+            Plate {
+                started: Some(Instant::now()),
+                ..Plate::default()
+            },
+            false,
+        );
+        assert!(
+            rect(&rt, "clock").is_some(),
+            "the clock shows before any words"
+        );
+        assert!(rect(&rt, "words").is_none());
+    }
 
-        assert!(is_right_to_left(HEBREW, ""));
-        assert!(is_right_to_left("  ", " مرحبا"));
-        assert!(!is_right_to_left(SHORT, " שלום"));
-        assert!(!is_right_to_left("", ""));
+    #[test]
+    fn a_running_clock_keeps_the_plate_up_after_the_words_end() {
+        let mut plate = Plate {
+            started: Some(Instant::now()),
+            ..Plate::default()
+        };
+        plate.set_words("words".into(), String::new());
+        plate.words_ended();
+        assert!(!plate.should_hide());
+        plate.started = None;
+        assert!(plate.should_hide());
     }
 
     #[test]
@@ -654,8 +795,10 @@ mod tests {
         assert_eq!(rect(true), (700.0 - SIZE.0 / 2.0, 100.0 - PAD, SIZE.0));
         assert_eq!(
             rect(false),
-            (700.0 - SIZE.0 / 2.0, 100.0 - PAD - PLATE_H, SIZE.0)
+            (700.0 - SIZE.0 / 2.0, 100.0 - SIZE.1 + PAD, SIZE.0)
         );
+        assert!(Spot::Edge(ScreenEdge::Top, 50.0).below());
+        assert!(!Spot::Edge(ScreenEdge::Bottom, 50.0).below());
     }
 
     #[test]
@@ -693,8 +836,7 @@ mod tests {
         );
         assert!(rect(&rt, "plate").is_some());
         assert!(rect(&rt, "failure").is_some());
-        assert!(rect(&rt, "stable").is_none());
-        assert!(rect(&rt, "tentative").is_none());
+        assert!(rect(&rt, "words").is_none());
     }
 
     #[test]
@@ -720,14 +862,26 @@ mod tests {
     fn snapshots() {
         let folder = std::path::PathBuf::from(std::env::var("HEX_LIVE_TEXT_SNAPS").unwrap());
         let gpu = rune::render::Gpu::try_new(rune::render::Gpu::instance(), None).unwrap();
-        for (name, stable, tentative) in [
-            ("short", SHORT, ""),
-            ("long", LONG, ""),
-            ("tentative", SHORT, " is to finish"),
-            ("rtl", HEBREW, " והיום"),
+        let longer = format!("{LONG} {LONG}");
+        for (name, stable, tentative, clock) in [
+            ("short", SHORT, "", false),
+            ("long", LONG, "", false),
+            ("longer", longer.as_str(), " is to finish", false),
+            ("clock", "", "", true),
+            ("clock-words", longer.as_str(), " is to finish", true),
+            ("rtl", HEBREW, " והיום", false),
         ] {
             for dark in [false, true] {
-                let mut rt = runtime(stable, tentative, dark);
+                let mut rt = runtime_plate(
+                    Plate {
+                        stable: stable.into(),
+                        tentative: tentative.into(),
+                        started: clock.then(|| Instant::now() - Duration::from_secs(83)),
+                        below: true,
+                        ..Plate::default()
+                    },
+                    dark,
+                );
                 let (w, h) = ((SIZE.0 * 2.0) as u32, (SIZE.1 * 2.0) as u32);
                 let mut renderer = crate::rune_ui::offscreen::renderer(&gpu.device);
                 let target = crate::rune_ui::offscreen::target(&gpu.device, w, h);

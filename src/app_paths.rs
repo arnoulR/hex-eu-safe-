@@ -55,18 +55,6 @@ pub fn models_dir() -> Result<PathBuf> {
     machine_local(&MODELS, "models")
 }
 
-/// Where Hex Annotate writes new `.hexannotation` packages by default:
-/// `<support>/annotations`, except on Windows without an explicit
-/// `HEX_APPLICATION_SUPPORT_DIR`, where `%LOCALAPPDATA%\hex\annotations` keeps
-/// large screen-recording media out of Roaming Profiles.
-pub fn annotations_dir() -> Result<PathBuf> {
-    let roaming = support_dir()?.join("annotations");
-    Ok(match local_support_dir() {
-        Some(local) => move_once(&roaming, &local.join("annotations")),
-        None => roaming,
-    })
-}
-
 /// `name` in the support folder, except on Windows, where logs and models
 /// belong to this computer: `%LOCALAPPDATA%\hex`, not the Roaming
 /// `%APPDATA%\hex`, which managed networks copy to a server at every sign-in.
@@ -229,30 +217,13 @@ pub fn home_dir() -> Option<PathBuf> {
 }
 
 /// The roaming data folder: `APPDATA` on Windows, else `dirs::data_dir`.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn data_dir() -> Option<PathBuf> {
     #[cfg(windows)]
     if let Some(roaming) = std::env::var_os("APPDATA").filter(|value| !value.is_empty()) {
         return Some(roaming.into());
     }
     dirs::data_dir()
-}
-
-/// The Pictures folder: `dirs::picture_dir`, else `Pictures` in the home
-/// folder, and in a redirected Windows profile `Pictures` in that profile.
-pub fn pictures_dir() -> PathBuf {
-    #[cfg(windows)]
-    if let Some(profile) = redirected_profile() {
-        return profile.join("Pictures");
-    }
-    dirs::picture_dir()
-        .or_else(|| home_dir().map(|home| home.join("Pictures")))
-        .unwrap_or_else(|| PathBuf::from("Pictures"))
-}
-
-/// Where Labs › Screenshots saves by default: `<Pictures>/Hex`
-/// (`~/Pictures/Hex` on macOS).
-pub fn screenshots_dir() -> PathBuf {
-    pictures_dir().join("Hex")
 }
 
 /// The Windows profile `USERPROFILE` names, when it is not the signed-in
@@ -375,19 +346,6 @@ mod tests {
         assert_eq!(
             user_config_dir_in(home, true),
             home.join(".config").join("hex-test")
-        );
-    }
-
-    #[test]
-    fn default_screenshots_folder_lives_under_pictures_hex() {
-        let dir = screenshots_dir();
-        assert_eq!(dir, pictures_dir().join("Hex"));
-        assert_eq!(dir.file_name().and_then(|n| n.to_str()), Some("Hex"));
-        assert_ne!(
-            dir.file_name().and_then(|n| n.to_str()),
-            Some("Desktop"),
-            "{}",
-            dir.display()
         );
     }
 }

@@ -23,8 +23,7 @@ pub(crate) const CONFIRM_WINDOW: Duration = Duration::from_secs(3);
 pub(crate) const NOTICE: &str = "Press again to discard this dictation";
 
 /// The same notice while Labs › Keep cancelled words keeps the recording's
-/// words in History. Only that lab keeps them: the Paste Last picker shows
-/// what History holds, and never asks for a cancel's words.
+/// words in History.
 pub(crate) const KEPT_NOTICE: &str = "Press again to cancel (words stay in History)";
 
 /// One shortcut machine's capture start and waiting first press.
@@ -157,7 +156,7 @@ mod tests {
     }
 
     /// The notice says the words are discarded unless Keep cancelled words
-    /// keeps them, which is off by default, Paste Last picker or not.
+    /// keeps them, which is off by default.
     #[test]
     fn the_notice_says_words_stay_only_when_the_lab_keeps_them() {
         assert_eq!(notice_for(false), NOTICE);

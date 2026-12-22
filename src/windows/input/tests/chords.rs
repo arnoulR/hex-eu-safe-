@@ -367,20 +367,19 @@ fn inhibiting_shortcuts_forgets_every_held_key() {
         .unwrap_or_else(|error| error.into_inner())
         .as_mut()
     {
-        state.annotate = Some(WindowsHotkey {
+        state.meeting = Some(WindowsHotkey {
             control: Some(ModifierSide::Either),
             alt: None,
             key: Some("a".into()),
             ..WindowsHotkey::default()
         });
-        state.annotate_trigger_vk = Some(u32::from(a));
+        state.meeting_vk = Some(u32::from(a));
     }
     rig.keys.set(VK_LCONTROL, true);
     assert_eq!(rig.down(a), Disposition::Suppress);
-    assert_eq!(rig.next(), Some(HotkeyAction::Capture));
+    assert_eq!(rig.next(), Some(HotkeyAction::Meeting));
 
     super::super::set_capture_inhibited(true);
-    assert_eq!(rig.next(), Some(HotkeyAction::CaptureUp));
     assert_eq!(rig.up(a), Disposition::Pass, "the capture sees every key");
     super::super::set_capture_inhibited(false);
     {
@@ -389,10 +388,9 @@ fn inhibiting_shortcuts_forgets_every_held_key() {
             .unwrap_or_else(|error| error.into_inner());
         let state = guard.as_ref().expect("installed");
         assert!(
-            !state.annotate_trigger_down
+            !state.meeting_down
                 && !state.cancel_down
                 && !state.model_switch_down
-                && !state.drawing_escape_down
                 && !state.mask_release
         );
     }
@@ -400,7 +398,7 @@ fn inhibiting_shortcuts_forgets_every_held_key() {
     assert_eq!(rig.down(a), Disposition::Suppress);
     assert_eq!(
         rig.next(),
-        Some(HotkeyAction::Capture),
+        Some(HotkeyAction::Meeting),
         "the next press fires again"
     );
 }

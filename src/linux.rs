@@ -1,5 +1,4 @@
 pub(crate) mod airpods;
-pub(crate) mod annotate_overlays;
 pub(crate) mod app;
 pub(crate) mod atspi;
 pub(crate) mod audio_control;
@@ -18,10 +17,8 @@ pub(crate) use linux_input as input;
 pub(crate) mod live_typing;
 pub(crate) mod login_item;
 pub(crate) mod meeting_capsules;
-pub(crate) mod output;
 pub(crate) mod paste;
 pub(crate) mod pipewire;
-pub(crate) mod pointer_output;
 pub(crate) mod portal;
 pub(crate) mod remote_desktop;
 pub(crate) mod rune_hud;
@@ -335,8 +332,6 @@ mod tests {
             &["hex", "mcp"],
             &["hex", "commands", "check"],
             &["hex", "onboarding", "reset"],
-            &["hex", "annotate", "status"],
-            &["hex", "capture", "draw"],
             &["hex", "labs"],
             &["hex", "restart", "--force"],
             &["hex", "start"],

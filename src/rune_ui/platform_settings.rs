@@ -54,7 +54,7 @@ fn permission_copy(
         PermissionKind::ScreenRecording => (
             "permission-screen-recording",
             tr("Screen Recording"),
-            tr("Lets Annotate record your screen"),
+            tr("Lets Hex see the window you dictate into"),
         ),
     }
 }
@@ -238,26 +238,14 @@ pub(super) fn update_shown_permissions(ui: &mut Ui) {
         {
             shown.push(PermissionKind::Accessibility);
         }
-        if ui.tour.is_none() && !ui.labs_open {
-            if ui.pane == Pane::Meetings
-                && super::meetings::available(ui)
-                && ui.meetings.view == super::meetings::View::Settings
-                && !ui.platform.system_audio
-            {
-                shown.push(PermissionKind::SystemAudio);
-            }
-            #[cfg(hex_capture)]
-            if ui.pane == Pane::Annotate
-                && ui.settings.capture.enabled
-                && ui.captures.view == super::scrawl::View::Settings
-                && ui
-                    .platform
-                    .scrawl
-                    .as_ref()
-                    .is_some_and(|view| !view.screen_recording && !view.screen_needs_restart)
-            {
-                shown.push(PermissionKind::ScreenRecording);
-            }
+        if ui.tour.is_none()
+            && !ui.labs_open
+            && ui.pane == Pane::Meetings
+            && super::meetings::available(ui)
+            && ui.meetings.view == super::meetings::View::Settings
+            && !ui.platform.system_audio
+        {
+            shown.push(PermissionKind::SystemAudio);
         }
     }
     ui.platform.permissions_shown = shown;

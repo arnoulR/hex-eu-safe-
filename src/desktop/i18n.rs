@@ -39,7 +39,6 @@ mod horizon_typing;
 mod hud_height;
 mod hungarian;
 mod labs;
-mod last_session;
 mod local_ocr;
 mod meet_app;
 mod meeting_audio_source;
@@ -71,9 +70,7 @@ mod screenshots;
 mod settings;
 mod settings_rows;
 mod settings_search;
-mod shortcut_paste;
 mod shortcut_picks_mode;
-mod shortcut_screens;
 mod shortcuts;
 mod signature;
 mod sound_alike_vocabulary;
@@ -91,7 +88,6 @@ mod traditional_chinese;
 mod transcript_edits;
 mod translate_lab;
 mod turkish;
-mod unified_capture;
 mod vocabulary_spellings;
 mod voice_isolation;
 mod voice_remote;
@@ -368,9 +364,7 @@ pub(super) fn all_translations() -> impl Iterator<Item = &'static (&'static str,
         meeting_shortcut::TRANSLATIONS,
         confirm_cancel::TRANSLATIONS,
         middle_mouse::TRANSLATIONS,
-        shortcut_paste::TRANSLATIONS,
         paste_inspector::TRANSLATIONS,
-        last_session::TRANSLATIONS,
         speaker_names::TRANSLATIONS,
         style::TRANSLATIONS,
         signature::TRANSLATIONS,
@@ -385,7 +379,6 @@ pub(super) fn all_translations() -> impl Iterator<Item = &'static (&'static str,
         recording_editor::TRANSLATIONS,
         screenshots::TRANSLATIONS,
         stills::TRANSLATIONS,
-        unified_capture::TRANSLATIONS,
         routing::TRANSLATIONS,
         chinese_output::TRANSLATIONS,
         cohere_v2::TRANSLATIONS,
@@ -409,7 +402,6 @@ pub(super) fn all_translations() -> impl Iterator<Item = &'static (&'static str,
         only_my_languages::TRANSLATIONS,
         settings_rows::TRANSLATIONS,
         shortcut_picks_mode::TRANSLATIONS,
-        shortcut_screens::TRANSLATIONS,
         shortcuts::TRANSLATIONS,
         compositor_shortcuts::TRANSLATIONS,
         history_actions::TRANSLATIONS,
@@ -745,11 +737,6 @@ mod tests {
         include_str!("../rune_ui/labs/group.rs"),
         include_str!("../rune_ui/labs/clipboard_phrase.rs"),
         include_str!("../rune_ui/labs/hud_height.rs"),
-        include_str!("../rune_ui/labs/screenshots.rs"),
-        include_str!("../rune_ui/labs/recording.rs"),
-        include_str!("../rune_ui/labs/screenshots/actions.rs"),
-        include_str!("../rune_ui/labs/screenshots/history.rs"),
-        include_str!("../rune_ui/labs/screenshots/stills.rs"),
         include_str!("../rune_ui/labs/signature.rs"),
         include_str!("../rune_ui/labs/store.rs"),
         include_str!("../rune_ui/labs/stop_phrase.rs"),
@@ -790,87 +777,11 @@ mod tests {
         include_str!("../rune_ui/onboarding_kit/stories.rs"),
         include_str!("../rune_ui/onboarding_kit/versus.rs"),
         include_str!("../rune_ui/output.rs"),
-        include_str!("../rune_ui/screenshot_history.rs"),
-        include_str!("../rune_ui/screenshot_history/actions.rs"),
-        include_str!("../rune_ui/screenshot_history/view.rs"),
-        include_str!("../rune_ui/screenshot_pin.rs"),
-        include_str!("../rune_ui/screenshot_thumbnail.rs"),
-        include_str!("../rune_ui/screenshot_thumbnail/files.rs"),
-        #[cfg(hex_capture)]
-        include_str!("../rune_ui/screenshot_thumbnail/stack_delete.rs"),
-        #[cfg(hex_capture)]
-        include_str!("../rune_ui/screenshot_thumbnail/card.rs"),
-        #[cfg(hex_capture)]
-        include_str!("../rune_ui/screenshot_thumbnail/card/actions.rs"),
-        #[cfg(hex_capture)]
-        include_str!("../rune_ui/screenshot_thumbnail/card/menu.rs"),
-        #[cfg(hex_capture)]
-        include_str!("../rune_ui/screenshot_thumbnail/card/metadata.rs"),
-        #[cfg(hex_capture)]
-        include_str!("../rune_ui/captures.rs"),
-        #[cfg(hex_capture)]
-        include_str!("../rune_ui/screenshot_thumbnail/editor.rs"),
-        #[cfg(hex_capture)]
-        include_str!("../rune_ui/screenshot_thumbnail/editor/layers.rs"),
-        #[cfg(hex_capture)]
-        include_str!("../rune_ui/screenshot_thumbnail/editor/view.rs"),
-        #[cfg(hex_capture)]
-        include_str!("../rune_ui/screenshot_thumbnail/editor/recording/shell.rs"),
-        #[cfg(hex_capture)]
-        include_str!("../rune_ui/screenshot_thumbnail/editor/recording/shell/transport.rs"),
-        #[cfg(hex_capture)]
-        include_str!("../rune_ui/screenshot_thumbnail/editor/recording/timeline.rs"),
-        #[cfg(hex_capture)]
-        include_str!("../rune_ui/screenshot_thumbnail/editor/recording/panels.rs"),
-        #[cfg(hex_capture)]
-        include_str!("../rune_ui/screenshot_thumbnail/editor/recording/render.rs"),
-        include_str!("../screenshots.rs"),
-        include_str!("../screenshots/ocr.rs"),
-        #[cfg(hex_capture)]
-        include_str!("../screenshots/toolbar.rs"),
-        #[cfg(hex_capture)]
-        include_str!("../screenshots/unified.rs"),
         include_str!("../rune_ui/picker.rs"),
         include_str!("../rune_ui/picker/compare.rs"),
         include_str!("../rune_ui/picker/facts.rs"),
         include_str!("../rune_ui/picker/list.rs"),
         include_str!("../rune_ui/platform_settings.rs"),
-        #[cfg(hex_capture)]
-        include_str!("../rune_ui/scrawl.rs"),
-        #[cfg(hex_capture)]
-        include_str!("../rune_ui/capture_capsule/mod.rs"),
-        #[cfg(hex_capture)]
-        include_str!("../rune_ui/capture_capsule/flow.rs"),
-        #[cfg(hex_capture)]
-        include_str!("../rune_ui/capture_capsule/flow/step.rs"),
-        #[cfg(hex_capture)]
-        include_str!("../rune_ui/capture_capsule/list_view.rs"),
-        #[cfg(hex_capture)]
-        include_str!("../rune_ui/capture_capsule/flow/routes.rs"),
-        #[cfg(hex_capture)]
-        include_str!("../rune_ui/capture_capsule/flow/done.rs"),
-        #[cfg(hex_capture)]
-        include_str!("../rune_ui/capture_capsule/flow/press.rs"),
-        #[cfg(hex_capture)]
-        include_str!("../rune_ui/capture_capsule/flow/words.rs"),
-        #[cfg(hex_capture)]
-        include_str!("../rune_ui/capture_capsule/surface.rs"),
-        #[cfg(hex_capture)]
-        include_str!("../rune_ui/capture_capsule/undo_ring.rs"),
-        #[cfg(hex_capture)]
-        include_str!("../rune_ui/capture_capsule/view.rs"),
-        #[cfg(hex_capture)]
-        include_str!("../rune_ui/capture_capsule/picker.rs"),
-        #[cfg(hex_capture)]
-        include_str!("../rune_ui/capture_capsule/picker/unified.rs"),
-        #[cfg(hex_capture)]
-        include_str!("../rune_ui/capture_capsule/picker/badge_layout.rs"),
-        #[cfg(hex_capture)]
-        include_str!("../rune_ui/capture_capsule/picker/unified_bar.rs"),
-        #[cfg(hex_capture)]
-        include_str!("../rune_ui/capture_capsule/picker/unified_options.rs"),
-        #[cfg(hex_capture)]
-        include_str!("../rune_ui/capture_capsule/toolbar.rs"),
         include_str!("../rune_ui/settings.rs"),
         include_str!("../rune_ui/settings/grants.rs"),
         include_str!("../rune_ui/sidebar.rs"),
@@ -886,7 +797,6 @@ mod tests {
         include_str!("../updater/presentation.rs"),
         include_str!("../calendar_menu.rs"),
         include_str!("../macos_rune/status_item.rs"),
-        include_str!("../rune_ui/history/unified.rs"),
         include_str!("../rune_ui/onboarding_kit/first_screen.rs"),
         include_str!("../rune_ui/onboarding_kit/login.rs"),
         include_str!("../rune_ui/onboarding_kit/versus/stage_fx.rs"),
@@ -1071,43 +981,6 @@ mod tests {
             .into_iter()
             .flat_map(|style| [style.name(), style.hint()])
         {
-            assert_every_language(&table, english);
-        }
-    }
-
-    /// The Screenshots panes translate each capture choice's name and codec
-    /// hint, which are not literals at the call. Format and codec names such
-    /// as PNG and H.264 stay as they are.
-    #[test]
-    fn every_screenshot_choice_has_every_language() {
-        use crate::app_settings::{
-            ExportSize, MaxResolution, RecordKind, RecordingCodec, RecordingQuality,
-            ScreenshotCorner, ScreenshotDestination, ScreenshotToolbar,
-        };
-        let table: std::collections::HashMap<_, _> = all_translations().copied().collect();
-        let strings = ScreenshotToolbar::ALL
-            .into_iter()
-            .map(ScreenshotToolbar::name)
-            .chain(
-                ScreenshotCorner::ALL
-                    .into_iter()
-                    .map(ScreenshotCorner::name),
-            )
-            .chain(
-                ScreenshotDestination::ALL
-                    .into_iter()
-                    .map(ScreenshotDestination::name),
-            )
-            .chain(RecordKind::ALL.into_iter().map(RecordKind::name))
-            .chain(MaxResolution::ALL.into_iter().map(MaxResolution::name))
-            .chain(
-                RecordingQuality::ALL
-                    .into_iter()
-                    .map(RecordingQuality::name),
-            )
-            .chain(ExportSize::ALL.into_iter().map(ExportSize::name))
-            .chain(RecordingCodec::ALL.into_iter().map(RecordingCodec::hint));
-        for english in strings {
             assert_every_language(&table, english);
         }
     }

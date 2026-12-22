@@ -128,12 +128,10 @@ impl AppearanceTheme {
     }
 }
 
-/// The `labs` switches (`crate::labs`), each off by default; older Labs features keep their own keys, and retired switches (`labs.enabled`, `labs.playground`, `labs.collapsible_meeting_sections`, `labs.meeting_platform_icons`, `labs.transcribe_files`, `labs.restore_shortcut_default`, `labs.yearly_stats`, `labs.dictate_while_annotating`, `labs.cleanup_tagger`, `labs.cleanup_tagger_v2`, `labs.screen_vocabulary`, `labs.learn_from_corrections`, `labs.live_chapters`, `labs.meeting_import`, `labs.transcript_edits`, `labs.meeting_speaker_names`, `labs.failure_notices`, `labs.confirm_long_cancels`, `labs.meeting_indicator_display`, `labs.calendar_bulk_select`, `labs.paste_last_picker`, `labs.meeting_radar`, `labs.meeting_radar_terms`, `labs.statistics`, and the earlier graduated meeting labs) are ignored.
+/// The `labs` switches (`crate::labs`), each off by default; older Labs features keep their own keys, and retired switches (`labs.enabled`, `labs.playground`, `labs.collapsible_meeting_sections`, `labs.meeting_platform_icons`, `labs.transcribe_files`, `labs.restore_shortcut_default`, `labs.yearly_stats`, `labs.dictate_while_annotating`, `labs.cleanup_tagger`, `labs.cleanup_tagger_v2`, `labs.screen_vocabulary`, `labs.learn_from_corrections`, `labs.live_chapters`, `labs.meeting_import`, `labs.transcript_edits`, `labs.meeting_speaker_names`, `labs.failure_notices`, `labs.confirm_long_cancels`, `labs.meeting_indicator_display`, `labs.calendar_bulk_select`, `labs.paste_last_picker`, `labs.meeting_radar`, `labs.meeting_radar_terms`, `labs.statistics`, `labs.live_text`, the removed Annotate, Screenshots, and Screen recording switches, and the earlier graduated meeting labs) are ignored.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(default)]
 pub struct LabsSettings {
-    /// Live text beside the HUD while dictating.
-    pub live_text: bool,
     /// Live text with a shorter lookahead, so its words appear sooner at a
     /// little more GPU work (Parakeet buffered streaming).
     pub faster_live_text: bool,
@@ -353,21 +351,6 @@ pub struct LabsSettings {
     pub voice_remote: bool,
     /// The meeting capsules float on a running XWayland on Wayland desktops without layer-shell, such as GNOME (Linux, issue 1274).
     pub gnome_meeting_capsules: bool,
-    /// Annotate's capsule and ink float on a running XWayland on Wayland desktops without layer-shell, such as GNOME (Linux).
-    pub gnome_annotate: bool,
-    /// On Wayland, a screen capture asks the desktop for the monitor under the
-    /// pointer, and each monitor keeps its own ScreenCast choice (Linux).
-    pub annotate_pointer_screen: bool,
-    /// The capture toolbar opens from a shortcut on macOS; direct capture
-    /// shortcuts, still settings and delivery live under `screenshots.*`.
-    pub screenshots: bool,
-    /// Records the screen independently of Annotate and Screenshots, with its
-    /// own shortcut, settings and start/stop flow (macOS, Windows and Linux
-    /// capture builds; Labs › Screen recording).
-    pub screen_recording: bool,
-    /// A written Annotate capture copies as one light zip file (macOS,
-    /// Linux, and Windows).
-    pub copy_capture_zip: bool,
     /// Meetings stops an offered or by-hand call recording (and a calendar
     /// reminder's on macOS) 30 s after its call app leaves the microphone, as
     /// Always record's Stop when the call ends does.
@@ -427,8 +410,6 @@ pub struct LabsSettings {
     /// `meetings.hotkey` starts a meeting recording when idle and stops the
     /// active one when recording (every OS; Labs › Meeting shortcut).
     pub meeting_shortcut: bool,
-    /// With `labs.annotate_replay` on, keeps a rolling 15 s display buffer via `SCClipBufferingOutput` (macOS 27+).
-    pub annotate_replay: bool,
     /// An OpenCode service running in the default WSL distribution is used
     /// for Modes rewriting and the Modes model picker ahead of a Windows one
     /// when it answers; Windows answers when WSL answers nothing (Windows).
@@ -491,37 +472,6 @@ pub struct LabsSettings {
     /// codes, for every model; each model reads the ones it supports, and
     /// none of them leaves Auto as it was.
     pub auto_languages: Vec<String>,
-    /// `hex annotate inspect`, `zoom`, `frames`, and `skill` read a capture
-    /// bundle for a coding agent (Labs › Agent tools for captures).
-    pub annotate_agent_tools: bool,
-    /// The Annotate pane's Agents section writes the hex-annotate skill into
-    /// coding agents' own folders and, on macOS, links `hex` onto PATH
-    /// (Labs › Install agent skill from Annotate).
-    pub annotate_agent_install: bool,
-    /// Pressing the Annotate shortcut while a finished capsule shows Paste,
-    /// with no list open, pastes as clicking Paste does (macOS; Labs ›
-    /// Shortcut pastes a capture).
-    pub annotate_shortcut_pastes: bool,
-    /// A capture's suggestions lead with the session the last capture of the
-    /// same site, terminal folder or app was sent to by hand (Labs › Suggest
-    /// the last session).
-    pub annotate_last_session: bool,
-    /// A capture made within five minutes of a hand pick for the same site,
-    /// terminal folder or app is sent to that session after the Undo
-    /// countdown (Labs › Repeat the last send).
-    pub annotate_repeat_send: bool,
-    /// A finished capture opens its top five sessions, best first, and the
-    /// arrow keys, Return and Escape work them (macOS; Labs › Arrow keys
-    /// pick a session).
-    pub annotate_arrow_suggestions: bool,
-    /// A screenshot card left alone in the corner closes by itself after a
-    /// few seconds, as macOS's own thumbnail does (macOS; Labs › Auto-close
-    /// screenshot cards).
-    pub screenshot_auto_close: bool,
-    /// With Screenshots on, the screenshot and record shortcuts open one picker
-    /// with a capture bar, a finer crosshair, Shift to annotate, and a Trash
-    /// target while dragging a card (macOS; Labs › Unified capture).
-    pub unified_capture: bool,
     /// The local API's `process=global` returns transcripts after Global
     /// mode's output processing.
     pub api_processing: bool,
@@ -742,7 +692,6 @@ where
 impl Default for LabsSettings {
     fn default() -> Self {
         Self {
-            live_text: false,
             faster_live_text: false,
             live_typing: false,
             compositor_shortcuts: false,
@@ -818,7 +767,6 @@ impl Default for LabsSettings {
             rise_and_fall_sounds: false,
             voice_isolation: false,
             voice_remote: false,
-            annotate_replay: false,
             opencode_in_wsl: false,
             yolo_mode: false,
             yolo_mode_apps: Vec::new(),
@@ -836,14 +784,6 @@ impl Default for LabsSettings {
             local_ocr: false,
             keyboard_shortcuts: false,
             auto_languages: Vec::new(),
-            annotate_agent_tools: false,
-            annotate_agent_install: false,
-            annotate_shortcut_pastes: false,
-            annotate_last_session: false,
-            annotate_repeat_send: false,
-            annotate_arrow_suggestions: false,
-            screenshot_auto_close: false,
-            unified_capture: false,
             api_processing: false,
             api_timestamps: false,
             speakers_only: false,
@@ -867,11 +807,6 @@ impl Default for LabsSettings {
             hold_through_keys: false,
             modes_editor: false,
             gnome_meeting_capsules: false,
-            gnome_annotate: false,
-            annotate_pointer_screen: false,
-            screenshots: false,
-            screen_recording: false,
-            copy_capture_zip: false,
             stop_any_call_recording: false,
             meeting_api_status: false,
             meeting_microphone_mute: false,

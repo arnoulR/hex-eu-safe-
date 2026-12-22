@@ -3,23 +3,15 @@
 
 use super::{Entry, Ui};
 
-mod annotate;
 mod in_hex;
 mod keys;
 mod lists;
 mod meetings;
-mod paste_last;
-mod screenshots;
-mod sending;
 
 pub(super) fn append(ui: &Ui, rows: &mut Vec<Entry>) {
     // Rows within each group keep this append order; `GROUPS` orders the
     // groups themselves.
-    screenshots::append(ui, rows);
-    annotate::append(ui, rows);
     meetings::append(ui, rows);
-    paste_last::append(ui, rows);
-    sending::append(ui, rows);
     in_hex::append(ui, rows);
     lists::append(ui, rows);
 }
@@ -30,21 +22,9 @@ mod tests {
 
     fn mac() -> Ui {
         let mut ui = crate::rune_ui::mac_fixture();
-        #[cfg(hex_capture)]
-        {
-            ui.settings.capture.enabled = true;
-        }
         ui.settings.meetings.enabled = true;
         ui.settings.paste_last_hotkey =
             Some(crate::app_settings::HotkeyBinding::paste_last_default());
-        ui.settings.labs.screenshots = true;
-        ui.settings.labs.screen_recording = true;
-        ui.settings.labs.unified_capture = true;
-        ui.settings.labs.annotate_shortcut_pastes = true;
-        ui.settings.labs.annotate_arrow_suggestions = true;
-        ui.settings.screenshots.history_enabled = true;
-        ui.settings.screenshots.record_hotkey =
-            Some(crate::app_settings::HotkeyBinding::screenshot_record_default());
         ui
     }
 
@@ -91,36 +71,8 @@ mod tests {
         let ui = mac();
         let rows = catalogue(&ui);
         assert_eq!(
-            actions_in(&rows, "Annotate"),
-            vec!["Draw while moving the pointer", "Leave drawing mode"]
-        );
-        assert_eq!(
             actions_in(&rows, "Meetings"),
             vec!["Save a meeting name or tag", "Cancel editing"]
-        );
-        assert_eq!(
-            actions_in(&rows, "Paste Last picker"),
-            vec![
-                "Select a dictation",
-                "Paste selection",
-                "Paste by position with search empty",
-                "Switch search scope",
-                "Remove a character",
-                "Switch between processed and raw text",
-                "Copy and close",
-                "Clear search, then close",
-            ]
-        );
-        let sending = actions_in(&rows, "Sending an annotation");
-        assert_eq!(
-            sending[..5].to_vec(),
-            vec![
-                "Search sessions from suggestions",
-                "Select a destination",
-                "Send",
-                "Send and remember this site",
-                "Return to suggestions or close",
-            ]
         );
         assert_eq!(
             actions_in(&rows, "In Hex"),
@@ -183,7 +135,6 @@ mod tests {
                 "{hidden} should be hidden on Linux"
             );
         }
-        assert!(actions_in(&rows, "Paste Last picker").is_empty());
 
         ui.platform.caps = crate::rune_ui::platform::Capabilities::WINDOWS;
         let rows = catalogue(&ui);
@@ -202,91 +153,6 @@ mod tests {
                 rows.iter().all(|entry| entry.action != hidden),
                 "{hidden} should be hidden on Windows"
             );
-        }
-        assert!(actions_in(&rows, "Paste Last picker").is_empty());
-        assert!(!actions_in(&rows, "Sending an annotation").is_empty());
-    }
-
-    #[test]
-    fn annotate_and_sending_follow_the_shortcut_and_enabled_state() {
-        let mut ui = mac();
-        #[cfg(hex_capture)]
-        {
-            use crate::app_settings::{HotkeyBinding, HotkeyKey, HotkeyModifiers};
-            let custom = HotkeyBinding {
-                modifiers: HotkeyModifiers::default(),
-                key: Some(HotkeyKey::named("f9")),
-            };
-            ui.settings.capture.hotkey = custom;
-        }
-        let rows = catalogue(&ui);
-        assert_eq!(
-            entry(&rows, "Search sessions from suggestions").keys,
-            keys::parts(&["F9"])
-        );
-        assert_eq!(
-            entry(&rows, "Paste when the capsule shows Paste").keys,
-            keys::parts(&["F9"])
-        );
-
-        assert_eq!(
-            entry(&rows, "Draw while moving the pointer").keys,
-            keys::parts(&[keys::shift(&ui)])
-        );
-        assert_eq!(
-            entry(&rows, "Leave drawing mode").keys,
-            keys::parts(&["Esc"])
-        );
-        assert_eq!(
-            entry(&rows, "Search sessions from suggestions").gesture,
-            "Tap again"
-        );
-
-        // Linux has neither Shift drawing nor the Mac/Windows capture sends.
-        ui.platform.caps = crate::rune_ui::platform::Capabilities::LINUX;
-        ui.platform.wayland = true;
-        let rows = catalogue(&ui);
-        assert!(
-            rows.iter()
-                .all(|entry| entry.action != "Draw while moving the pointer")
-        );
-        assert!(
-            rows.iter()
-                .all(|entry| entry.action != "Leave drawing mode")
-        );
-        assert!(actions_in(&rows, "Sending an annotation").is_empty());
-
-        // X11 receives Escape for drawing, Wayland does not.
-        ui.platform.wayland = false;
-        let rows = catalogue(&ui);
-        assert!(
-            rows.iter()
-                .any(|entry| entry.action == "Leave drawing mode")
-        );
-
-        // Windows draws with Shift and sends.
-        ui.platform.caps = crate::rune_ui::platform::Capabilities::WINDOWS;
-        let rows = catalogue(&ui);
-        assert_eq!(
-            entry(&rows, "Draw while moving the pointer").keys,
-            keys::parts(&["Shift"])
-        );
-        assert_eq!(
-            entry(&rows, "Send and remember this site").keys,
-            keys::parts(&["Shift", "Enter"])
-        );
-        assert!(
-            rows.iter()
-                .all(|entry| entry.action != "Paste when the capsule shows Paste")
-        );
-
-        // Turning Annotate off removes both contexts.
-        #[cfg(hex_capture)]
-        {
-            ui.settings.capture.enabled = false;
-            let rows = catalogue(&ui);
-            assert!(actions_in(&rows, "Annotate").is_empty());
-            assert!(actions_in(&rows, "Sending an annotation").is_empty());
         }
     }
 
@@ -315,144 +181,6 @@ mod tests {
     }
 
     #[test]
-    fn paste_last_picker_only_shows_on_mac_with_a_binding() {
-        let mut ui = mac();
-        assert_eq!(
-            entry(&catalogue(&ui), "Copy and close").keys,
-            keys::parts(&["⌘", "C"])
-        );
-        ui.settings.paste_last_hotkey = None;
-        assert!(actions_in(&catalogue(&ui), "Paste Last picker").is_empty());
-    }
-
-    #[test]
-    fn screenshot_contexts_follow_the_os_labs_and_history() {
-        let mut ui = mac();
-        let rows = catalogue(&ui);
-        assert_eq!(
-            entry(&rows, "Capture the full display").keys,
-            keys::parts(&["Return"])
-        );
-        assert_eq!(entry(&rows, "Annotate the target").gesture, "Hold");
-        assert_eq!(
-            entry(&rows, "Annotate the target").keys,
-            keys::parts(&["⇧"])
-        );
-        assert!(
-            rows.iter()
-                .all(|entry| entry.action != "Close recording toolbar")
-        );
-        assert!(
-            rows.iter()
-                .all(|entry| entry.action != "Start recording the displayed target")
-        );
-        assert!(
-            rows.iter()
-                .any(|entry| entry.action == "Close screenshot history")
-        );
-        assert!(rows.iter().any(|entry| entry.action == "Pick the pen tool"));
-        assert!(
-            rows.iter()
-                .any(|entry| entry.action == "Play or pause a recording")
-        );
-
-        // A stable build hides history; without unified capture the classic
-        // recording toolbar returns, and unified capture needs its Lab.
-        {
-            let _stable = crate::dev_build::pretend_stable();
-            ui.settings.labs.unified_capture = false;
-            let rows = catalogue(&ui);
-            assert!(
-                rows.iter()
-                    .all(|entry| entry.action != "Close screenshot history")
-            );
-            assert!(
-                rows.iter()
-                    .all(|entry| entry.action != "Switch screenshot and recording")
-            );
-            assert!(
-                rows.iter()
-                    .all(|entry| entry.action != "Capture the full display")
-            );
-            assert_eq!(
-                entry(&rows, "Close recording toolbar").keys,
-                ui.settings
-                    .screenshots
-                    .record_hotkey
-                    .as_ref()
-                    .expect("recording shortcut")
-                    .keycaps()
-            );
-            assert!(
-                rows.iter()
-                    .any(|entry| entry.action == "Start recording the displayed target")
-            );
-        }
-        ui.settings.labs.unified_capture = true;
-
-        // Without history, its keys are hidden.
-        ui.settings.screenshots.history_enabled = false;
-        let rows = catalogue(&ui);
-        assert!(
-            rows.iter()
-                .all(|entry| entry.action != "Select the previous screenshot in history")
-        );
-        ui.settings.screenshots.history_enabled = true;
-
-        // Screen recording alone has the recording toolbar and cards, not still tools.
-        ui.settings.labs.screenshots = false;
-        let rows = catalogue(&ui);
-        assert!(
-            rows.iter()
-                .any(|entry| entry.action == "Start recording the displayed target")
-        );
-        assert!(
-            rows.iter()
-                .any(|entry| entry.action == "Close recording toolbar")
-        );
-        assert!(
-            rows.iter()
-                .all(|entry| entry.action != "Capture the full display")
-        );
-        assert!(rows.iter().all(|entry| entry.action != "Pick the pen tool"));
-        assert!(rows.iter().any(|entry| entry.action == "Copy a thumbnail"));
-
-        // Screenshots alone has the picker, cards and editor.
-        ui.settings.labs.screenshots = true;
-        ui.settings.labs.screen_recording = false;
-        let rows = catalogue(&ui);
-        assert!(
-            rows.iter()
-                .any(|entry| entry.action == "Switch area and window")
-        );
-        assert!(rows.iter().any(|entry| entry.action == "Copy a thumbnail"));
-        assert!(rows.iter().any(|entry| entry.action == "Pick the pen tool"));
-        assert!(
-            rows.iter()
-                .all(|entry| entry.action != "Start recording the displayed target")
-        );
-        assert!(
-            rows.iter()
-                .all(|entry| entry.action != "Play or pause a recording")
-        );
-
-        // Both Labs off hides every screenshot context.
-        ui.settings.labs.screenshots = false;
-        let rows = catalogue(&ui);
-        assert!(actions_in(&rows, "Screenshot picker and recording toolbar").is_empty());
-        assert!(actions_in(&rows, "Screenshot thumbnails, history and pinned images").is_empty());
-        assert!(actions_in(&rows, "Screenshot editor").is_empty());
-
-        // No screenshot context exists on another OS.
-        ui.settings.labs.screenshots = true;
-        ui.settings.labs.screen_recording = true;
-        ui.platform.caps = crate::rune_ui::platform::Capabilities::LINUX;
-        let rows = catalogue(&ui);
-        assert!(actions_in(&rows, "Screenshot picker and recording toolbar").is_empty());
-        assert!(actions_in(&rows, "Screenshot editor").is_empty());
-    }
-
-    #[test]
     fn page_groups_follow_the_catalogue_order_without_unknown_tails() {
         let mut ui = mac();
         ui.settings.labs.new_settings_window = true;
@@ -469,16 +197,8 @@ mod tests {
             vec![
                 "Dictation",
                 "Paste and recover text",
-                "Annotate",
                 "Meetings",
                 "Meeting capsule",
-                "Screenshots",
-                "Screen recording",
-                "Screenshot picker and recording toolbar",
-                "Screenshot thumbnails, history and pinned images",
-                "Screenshot editor",
-                "Paste Last picker",
-                "Sending an annotation",
                 "In Hex",
                 "Lists and dialogs",
                 "Recording a shortcut",

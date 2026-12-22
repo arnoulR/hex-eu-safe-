@@ -107,7 +107,7 @@ pub(crate) fn find_cancellable(
 /// result. A WSL service that answers is used ahead of a Windows one; the
 /// Windows registration is the fallback when WSL answers nothing. When
 /// Windows already confirmed a service the WSL wait is capped, so a cold WSL
-/// can't hold a rewrite or Annotate's send for its whole deadline.
+/// can't hold a rewrite for its whole deadline.
 fn with_wsl(
     found: Result<Service, Missing>,
     budget: Option<Duration>,
@@ -126,7 +126,7 @@ fn with_wsl(
 
 /// The wait a WSL lookup gets: the caller's own budget when Windows found
 /// nothing, else what is left of it capped at [`wsl::WSL_LOOKUP_CAP`], so a
-/// cold WSL can't hold a rewrite or Annotate's send past the cap.
+/// cold WSL can't hold a rewrite past the cap.
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 fn wsl_budget(windows_found: bool, budget: Option<Duration>) -> Option<Duration> {
     if windows_found {
@@ -350,20 +350,6 @@ fn loopback_address(url: &str) -> Option<SocketAddr> {
 }
 
 impl Service {
-    /// Whether this service's registration and files live in the default WSL
-    /// distribution.
-    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
-    pub(crate) fn is_wsl(&self) -> bool {
-        self.wsl.is_some()
-    }
-
-    /// `host` as this service's WSL server sees it, or `None` for a Windows
-    /// service and for a path the distribution can't reach.
-    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
-    pub(crate) fn wsl_directory(&self, host: &Path) -> Option<String> {
-        self.wsl.as_ref()?.directory(host)
-    }
-
     /// Hex's OpenCode workspace as this service sees it: a Linux path inside
     /// WSL, else the host path.
     fn workspace(&self, directory: &Path) -> Result<String> {
@@ -1003,25 +989,6 @@ pub(crate) mod tests {
         assert_eq!(response.status, 200);
         assert_eq!(response.body, b"hello world");
         fs::remove_dir_all(root.parent().unwrap()).unwrap();
-    }
-
-    #[test]
-    fn a_wsl_service_maps_a_capture_folder_into_its_distribution() {
-        let root = state_root("wsl-directory");
-        let service = Service {
-            wsl: Some(WslHome::for_test(root.join("home"), "/home/user")),
-            ..fixture("http://127.0.0.1:1/")
-        };
-        assert!(service.is_wsl());
-        assert_eq!(
-            service.wsl_directory(Path::new(r"C:\Users\user\captures\a.scrawl")),
-            Some("/mnt/c/Users/user/captures/a.scrawl".into())
-        );
-        assert_eq!(service.wsl_directory(Path::new(r"\\server\share\a")), None);
-        let windows = fixture("http://127.0.0.1:1/");
-        assert!(!windows.is_wsl());
-        assert_eq!(windows.wsl_directory(Path::new(r"C:\a")), None);
-        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
